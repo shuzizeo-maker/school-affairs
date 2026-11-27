@@ -1,0 +1,244 @@
+<script>
+/* ===== 首頁（提醒中心）與記事 ===== */
+var TODO_CATEGORIES = ['班務', '教學', '行政', '其他'];
+
+function priorityBadge(p) {
+  return '<span class="badge ' + p + '">' + PRIORITY_INFO[p].label + '</span>';
+}
+
+/** 新增或編輯記事的對話框。 */
+function openTodoEditor(todo, onSaved) {
+  todo = todo || {};
+  var pr = todo.priority || 'normal';
+  var units = classUnits();
+  var body = h('<div>' +
+    '<label class="field"><span>標題 <b class="req" aria-hidden="true">*</b></span><input id="td-title" type="text" aria-label="標題" maxlength="100"></label>' +
+    '<div class="grid" style="margin-top:12px">' +
+    '<label class="field"><span>到期日 <b class="req" aria-hidden="true">*</b></span><input id="td-date" type="date"></label>' +
+    '<label class="field"><span>時間（選填）</span><input id="td-time" type="time"></label>' +
+    '</div>' +
+    '<div class="field" style="margin-top:12px"><span>優先等級</span><div class="row" role="radiogroup" aria-label="優先等級" id="td-pr"></div></div>' +
+    '<div class="grid" style="margin-top:12px">' +
+    '<label class="field"><span>類型</span><select id="td-cat" aria-label="類型"><option value="">（未分類）</option>' +
+    TODO_CATEGORIES.map(function (c) { return '<option>' + c + '</option>'; }).join('') + '</select></label>' +
+    '<label class="field"><span>關聯班級（選填）</span><select id="td-unit" aria-label="關聯班級"><option value="">（不指定）</option>' +
+    units.map(function (u) { return '<option value="' + esc(u.id) + '">' + esc(u.name) + '</option>'; }).join('') + '</select></label>' +
+    '</div>' +
+    '<label class="field" style="margin-top:12px"><span>內容</span><textarea id="td-content" rows="4"></textarea></label>' +
+    '<p class="error-text" id="td-err"></p></div>');
+  $('#td-title', body).value = todo.title || '';
+  $('#td-date', body).value = todo.dueDate || todayLocal();
+  $('#td-time', body).value = todo.dueTime || '';
+  $('#td-cat', body).value = todo.category || '';
+  $('#td-unit', body).value = todo.unitId || '';
+  $('#td-content', body).value = todo.content || '';
+  ['urgent', 'important', 'normal'].forEach(function (p) {
+    var b = h('<button type="button" class="chip" role="radio">' + PRIORITY_INFO[p].label + '</button>');
+    b.style.borderColor = 'var(--' + p + ')';
+    b.dataset.p = p;
+    b.onclick = function () {
+      pr = p;
+      $all('[role=radio]', body).forEach(function (x) {
+        var on = x.dataset.p === p;
+        x.setAttribute('aria-checked', String(on));
+        x.style.background = on ? 'var(--' + x.dataset.p + ')' : '';
+        x.style.color = on ? '#fff' : '';
+      });
+    };
+    $('#td-pr', body).appendChild(b);
+  });
+  $('[data-p="' + pr + '"]', body).click();
+
+  openModal({
+    title: todo.id ? '編輯記事' : '新增記事',
+    body: body,
+    actions: [
+      { label: '取消' },
+      {
+        label: '儲存', cls: 'primary', onClick: function () {
+          var data = {
+            id: todo.id, title: $('#td-title', body).value, dueDate: $('#td-date', body).value, dueTime: $('#td-time', body).value,
+            priority: pr, category: $('#td-cat', body).value, unitId: $('#td-unit', body).value, content: $('#td-content', body).value,
+          };
+          if (!data.title.trim()) { $('#td-err', body).textContent = '請輸入標題'; return false; }
+          if (!data.dueDate) { $('#td-err', body).textContent = '請選擇到期日'; return false; }
+          return call('api_saveTodo', data).then(function () { toast('已儲存記事'); if (onSaved) onSaved(); });
+        },
+      },
+    ],
+  });
+  setTimeout(function () { $('#td-title', body).focus(); }, 30);
+}
+
+function itemHtml(it) {
+  var meta = [];
+  if (it.time) meta.push(esc(it.time));
+  if (it.kind === 'todo' && it.category) meta.push(esc(it.category));
+  if (it.unitName) meta.push(esc(it.unitName));
+  if (it.studentNames && it.studentNames.length) meta.push(esc(it.studentNames.join('、')));
+  var lead = it.kind === 'todo'
+    ? '<input type="checkbox" class="done-box" aria-label="完成：' + esc(it.title) + '">'
+    : '<span class="badge followup">追蹤</span>';
+  var tail = it.kind === 'todo' ? priorityBadge(it.priority)
+    : '<span class="row" style="gap:4px"><button type="button" class="btn sm" data-act="close">結案</button>' +
+      '<button type="button" class="btn sm" data-act="postpone">延後</button></span>';
+  return '<div class="item ' + (it.kind === 'todo' ? 'p-' + it.priority : 'p-followup') + '" data-id="' + esc(it.id) + '" data-kind="' + it.kind + '">' +
+    '<div class="item-lead">' + lead + '</div>' +
+    '<div class="item-main"><button type="button" class="item-title">' + esc(it.title) + '</button>' +
+    (meta.length ? '<div class="item-meta">' + meta.join('・') + '</div>' : '') + '</div>' +
+    '<div class="item-tail">' + tail + '</div></div>';
+}
+
+function bindItems(root, items, refresh) {
+  var byId = {};
+  items.forEach(function (it) { byId[it.kind + it.id] = it; });
+  $all('.item', root).forEach(function (row) {
+    var it = byId[row.dataset.kind + row.dataset.id];
+    var box = $('.done-box', row);
+    if (box) box.onchange = function () {
+      box.disabled = true;
+      call('api_setTodoDone', it.id, true).then(function () { toast('已完成：' + it.title); refresh(); }, function () { box.disabled = false; box.checked = false; });
+    };
+    $('.item-title', row).onclick = function () {
+      if (it.kind === 'todo') {
+        call('api_listTodos', { done: false }).then(function (list) {
+          var t = list.filter(function (x) { return x.id === it.id; })[0];
+          if (t) openTodoEditor(t, refresh);
+        });
+      } else if (App.openRecord) {
+        App.openRecord(it.id, refresh);
+      }
+    };
+    var c = $('[data-act=close]', row);
+    if (c) c.onclick = function () {
+      call('api_followUp', it.id, { action: 'close' }).then(function () { toast('已結案'); refresh(); });
+    };
+    var p = $('[data-act=postpone]', row);
+    if (p) p.onclick = function () { openPostpone(it, refresh); };
+  });
+}
+
+function openPostpone(it, refresh) {
+  var body = h('<div><p class="muted" style="margin-top:0"></p><label class="field"><span>新的追蹤日期</span><input type="date" id="pp-date"></label></div>');
+  $('p', body).textContent = it.title;
+  $('#pp-date', body).value = addDaysLocal(todayLocal(), 1);
+  openModal({
+    title: '延後追蹤', body: body, actions: [
+      { label: '取消' },
+      { label: '確定延後', cls: 'primary', onClick: function () {
+        return call('api_followUp', it.id, { action: 'postpone', date: $('#pp-date', body).value }).then(function () { toast('已延後'); refresh(); });
+      } },
+    ],
+  });
+}
+
+App.pages.home = async function (view) {
+  var hm = await call('api_getHome');
+  var c = hm.counts;
+  view.innerHTML =
+    '<div class="page-head"><div><h1>今天 ' + fmtDateZh(hm.today) + '</h1>' +
+    '<p class="summary">逾期 ' + c.overdue + '｜今日 ' + c.today + '（急件 ' + c.todayUrgent + '）｜一週內 ' + c.upcoming + '</p></div>' +
+    '<button type="button" class="btn primary" id="home-add">＋ 新增記事</button></div>' +
+    (hm.overdue.length ? '<section class="card sec-overdue" id="sec-overdue"><h2>逾期未完成</h2>' + hm.overdue.map(function (it) {
+      return itemHtml(it).replace('<div class="item-meta">', '<div class="item-meta"><span class="late">' + fmtDateZh(it.date) + '</span>・');
+    }).join('') + '</section>' : '') +
+    '<section class="card" id="sec-today"><h2>今日待辦</h2>' +
+    (hm.todayItems.length ? hm.todayItems.map(itemHtml).join('') : '<div class="empty">今天沒有待辦事項，可以喘口氣了。</div>') + '</section>' +
+    '<section class="card" id="sec-upcoming"><h2>未來 7 天</h2>' +
+    (hm.upcoming.length ? hm.upcoming.map(function (g) {
+      return '<h3 class="day-head">' + fmtDateZh(g.date) + '</h3>' + g.items.map(itemHtml).join('');
+    }).join('') : '<div class="empty">未來一週沒有排定的事項。</div>') + '</section>';
+  var all = hm.overdue.concat(hm.todayItems);
+  hm.upcoming.forEach(function (g) { all = all.concat(g.items); });
+  var refresh = function () { go('home'); };
+  bindItems(view, all, refresh);
+  $('#home-add').onclick = function () { openTodoEditor(null, refresh); };
+};
+
+App.pages.todos = async function (view, opts) {
+  var tab = opts.tab || 'open';
+  view.innerHTML =
+    '<div class="page-head"><div><h1>記事</h1><p>班務、教學與行政雜事都記在這裡，所有班級共用。</p></div>' +
+    '<button type="button" class="btn primary" id="todo-add">＋ 新增記事</button></div>' +
+    '<div class="card"><div class="tabs" role="tablist">' +
+    '<button type="button" role="tab" data-tab="open" aria-selected="' + (tab === 'open') + '">未完成</button>' +
+    '<button type="button" role="tab" data-tab="done" aria-selected="' + (tab === 'done') + '">已完成紀錄</button></div>' +
+    '<div id="todo-filters"></div><div id="todo-list"></div></div>';
+  var reload = function () { App.pages.todos(view, { tab: tab, filters: filters }); };
+  $('#todo-add').onclick = function () { openTodoEditor(null, reload); };
+  $all('[role=tab]', view).forEach(function (b) {
+    b.onclick = function () { App.pages.todos(view, { tab: b.dataset.tab }); };
+  });
+  var filters = opts.filters || {};
+  var listEl = $('#todo-list');
+  var today = todayLocal();
+
+  if (tab === 'open') {
+    var open = await call('api_listTodos', { done: false });
+    if (!open.length) { listEl.innerHTML = '<div class="empty">沒有未完成的記事。</div>'; return; }
+    listEl.innerHTML = open.map(function (t) {
+      var late = t.dueDate < today;
+      return '<div class="item p-' + t.priority + '" data-id="' + esc(t.id) + '">' +
+        '<div class="item-lead"><input type="checkbox" class="done-box" aria-label="完成：' + esc(t.title) + '"></div>' +
+        '<div class="item-main"><button type="button" class="item-title">' + esc(t.title) + '</button>' +
+        '<div class="item-meta"><span class="' + (late ? 'late' : '') + '">' + fmtDateZh(t.dueDate) + (t.dueTime ? ' ' + esc(t.dueTime) : '') + (late ? '（已逾期）' : '') + '</span>' +
+        (t.category ? '・' + esc(t.category) : '') + (t.unitName ? '・' + esc(t.unitName) : '') + '</div></div>' +
+        '<div class="item-tail">' + priorityBadge(t.priority) +
+        '<button type="button" class="btn sm link danger" data-act="del" aria-label="刪除：' + esc(t.title) + '">刪除</button></div></div>';
+    }).join('');
+    $all('.item', listEl).forEach(function (row, i) {
+      var t = open[i];
+      $('.done-box', row).onchange = function () {
+        call('api_setTodoDone', t.id, true).then(function () { toast('已完成：' + t.title); reload(); });
+      };
+      $('.item-title', row).onclick = function () { openTodoEditor(t, reload); };
+      $('[data-act=del]', row).onclick = async function () {
+        if (await confirmBox('確定刪除記事「' + t.title + '」？', '刪除', true)) {
+          call('api_deleteTodo', t.id).then(function () { toast('已刪除'); reload(); });
+        }
+      };
+    });
+    return;
+  }
+
+  $('#todo-filters').innerHTML =
+    '<div class="row" style="margin-bottom:12px">' +
+    '<label class="field"><span>完成日期從</span><input type="date" id="f-from"></label>' +
+    '<label class="field"><span>到</span><input type="date" id="f-to"></label>' +
+    '<label class="field"><span>類型</span><select id="f-cat"><option value="">全部</option>' +
+    TODO_CATEGORIES.map(function (c) { return '<option>' + c + '</option>'; }).join('') + '</select></label>' +
+    '<label class="field"><span>優先等級</span><select id="f-pr"><option value="">全部</option>' +
+    '<option value="urgent">急件</option><option value="important">重要</option><option value="normal">普通</option></select></label></div>';
+  $('#f-from').value = filters.from || '';
+  $('#f-to').value = filters.to || '';
+  $('#f-cat').value = filters.category || '';
+  $('#f-pr').value = filters.priority || '';
+  $all('#todo-filters input, #todo-filters select').forEach(function (x) {
+    x.onchange = function () {
+      filters = { from: $('#f-from').value, to: $('#f-to').value, category: $('#f-cat').value, priority: $('#f-pr').value };
+      App.pages.todos(view, { tab: 'done', filters: filters });
+    };
+  });
+  var done = await call('api_listTodos', Object.assign({ done: true }, filters));
+  if (!done.length) { listEl.innerHTML = '<div class="empty">沒有符合條件的已完成記事。</div>'; return; }
+  listEl.innerHTML = done.map(function (t) {
+    return '<div class="item is-done" data-id="' + esc(t.id) + '">' +
+      '<div class="item-main"><div class="item-title static">' + esc(t.title) + '</div>' +
+      '<div class="item-meta">完成於 ' + esc(t.doneAt) + '・原訂 ' + fmtDateZh(t.dueDate) + (t.category ? '・' + esc(t.category) : '') + '</div></div>' +
+      '<div class="item-tail">' + priorityBadge(t.priority) +
+      '<button type="button" class="btn sm" data-act="undo" aria-label="還原：' + esc(t.title) + '">還原</button>' +
+      '<button type="button" class="btn sm link danger" data-act="del" aria-label="刪除：' + esc(t.title) + '">刪除</button></div></div>';
+  }).join('');
+  $all('.item', listEl).forEach(function (row, i) {
+    var t = done[i];
+    $('[data-act=undo]', row).onclick = function () {
+      call('api_setTodoDone', t.id, false).then(function () { toast('已還原為未完成'); reload(); });
+    };
+    $('[data-act=del]', row).onclick = async function () {
+      if (await confirmBox('確定刪除記事「' + t.title + '」？', '刪除', true)) {
+        call('api_deleteTodo', t.id).then(function () { toast('已刪除'); reload(); });
+      }
+    };
+  });
+};
+</script>

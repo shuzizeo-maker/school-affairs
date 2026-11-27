@@ -1,0 +1,458 @@
+<script>
+/* ===== 班級與名冊、設定、匯出、親師溝通 ===== */
+
+function downloadText(name, text, mime) {
+  var blob = new Blob(['﻿' + text], { type: mime || 'text/csv;charset=utf-8' });
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+
+function showFileLink(out) {
+  openModal({
+    title: '匯出完成',
+    body: '<p style="margin-top:0">檔案已存到你的 Google 雲端硬碟「教師工作台匯出」資料夾：</p>' +
+      '<p><strong>' + esc(out.name) + '</strong></p><p><a class="btn primary" target="_blank" rel="noopener" href="' + esc(out.url) + '">開啟檔案</a></p>',
+  });
+}
+
+function exportButtons(container, run) {
+  ['pdf', 'docx'].forEach(function (fmt) {
+    var b = h('<button type="button" class="btn">' + (fmt === 'pdf' ? '匯出 PDF' : '匯出 Word') + '</button>');
+    b.onclick = async function () {
+      b.disabled = true;
+      var old = b.textContent;
+      b.textContent = '匯出中…';
+      try { showFileLink(await run(fmt)); } catch (e) { /* 錯誤已顯示 */ } finally { b.disabled = false; b.textContent = old; }
+    };
+    container.appendChild(b);
+  });
+}
+
+App.renderExportButtons = function (container, readFilters) {
+  exportButtons(container, function (fmt) {
+    var f = readFilters();
+    return call('api_exportRecords', { unitId: f.unitId, studentId: f.studentId, from: f.from, to: f.to, format: fmt });
+  });
+};
+
+// ---- 班級與名冊 ----
+App.pages.roster = async function (view, opts) {
+  var units = await call('api_listUnits', true);
+  App.state.units = units.filter(function (u) { return !u.archived; });
+  renderUnitPicker();
+  var active = units.filter(function (u) { return u.kind !== 'admin' && !u.archived; });
+  var archived = units.filter(function (u) { return u.kind !== 'admin' && u.archived; });
+  var cur = currentUnit();
+  var counts = {};
+  await Promise.all(active.map(function (u) {
+    return call('api_listStudents', u.id, false).then(function (l) { counts[u.id] = l.length; });
+  }));
+  var title = navLabel('roster', role());
+  view.innerHTML =
+    '<div class="page-head"><div><h1>' + title + '</h1><p>以 CSV 名冊建立班級，或手動新增學生。</p></div>' +
+    '<button type="button" class="btn" id="unit-blank">建立空白班級</button></div>' +
+    (opts.welcome ? '<div class="banner"><strong>第一步：上傳學生名冊</strong>，建立你的第一個班級。也可以先略過，之後再回到這裡。' +
+      ' <button type="button" class="btn link" data-go="home">先略過，前往首頁</button></div>' : '') +
+    '<section class="card"><div class="row"><h2 style="margin:0">上傳學生名冊 CSV</h2><span class="spacer"></span>' +
+    '<button type="button" class="btn sm" id="csv-sample">下載範例 CSV</button></div>' +
+    '<p class="muted small">檔案欄位為「座號,姓名,備註」，第一列可以是標題。Excel 另存的 CSV（UTF-8 或 Big5）都可以。</p>' +
+    '<div class="grid">' +
+    '<label class="field"><span>匯入到</span><select id="csv-target" aria-label="匯入到"><option value="">建立新班級</option>' +
+    active.map(function (u) { return '<option value="' + esc(u.id) + '">加入「' + esc(u.name) + '」</option>'; }).join('') + '</select></label>' +
+    '<label class="field" id="csv-name-wrap"><span>班級名稱 <b class="req" aria-hidden="true">*</b></span><input type="text" id="csv-name" aria-label="班級名稱" placeholder="例如：701、802 數學"></label>' +
+    '<label class="field" id="csv-note-wrap"><span>班級備註（選填）</span><input type="text" id="csv-note" aria-label="班級備註" placeholder="例如：115 學年度"></label>' +
+    '<label class="field"><span>名冊檔案 <b class="req" aria-hidden="true">*</b></span><input type="file" id="csv-file" accept=".csv,text/csv" aria-label="名冊 CSV 檔"></label>' +
+    '</div><div id="csv-preview"></div></section>' +
+    '<section class="card"><h2>班級列表</h2><div class="grid" id="unit-cards">' +
+    (active.length ? active.map(function (u) {
+      var on = cur && cur.id === u.id;
+      return '<div class="unit-card' + (on ? ' on' : '') + '" data-id="' + esc(u.id) + '"><div class="row"><strong>' + esc(u.name) + '</strong>' +
+        (on ? '<span class="badge" style="background:var(--primary)">目前班級</span>' : '') + '</div>' +
+        '<div class="muted small">' + esc(u.note || '　') + '</div><div class="small">' + (counts[u.id] || 0) + ' 位學生</div>' +
+        '<div class="row" style="margin-top:8px">' + (on ? '' : '<button type="button" class="btn sm" data-act="use">切換至此班</button>') +
+        '<button type="button" class="btn sm" data-act="edit">編輯</button><button type="button" class="btn sm link danger" data-act="archive">封存</button></div></div>';
+    }).join('') : '<p class="muted">尚未建立班級。</p>') + '</div>' +
+    (archived.length ? '<details style="margin-top:12px"><summary>已封存的班級（' + archived.length + '）</summary><div id="arch-units">' +
+      archived.map(function (u) {
+        return '<div class="row arch-row" data-id="' + esc(u.id) + '"><span>' + esc(u.name) + '</span><span class="spacer"></span>' +
+          '<button type="button" class="btn sm" data-act="restore">還原</button><button type="button" class="btn sm link danger" data-act="purge">永久刪除</button></div>';
+      }).join('') + '</div></details>' : '') + '</section>' +
+    '<section class="card" id="stu-section"></section>';
+
+  var reload = function () { App.pages.roster(view, {}); };
+  $('#csv-sample').onclick = function () {
+    downloadText('學生名冊範例.csv', '座號,姓名,備註\r\n1,王小明,家長電話 0900-000-001\r\n2,李小華,\r\n3,陳大同,過敏體質\r\n');
+  };
+  var syncTarget = function () {
+    var isNew = !$('#csv-target').value;
+    $('#csv-name-wrap').style.display = isNew ? '' : 'none';
+    $('#csv-note-wrap').style.display = isNew ? '' : 'none';
+  };
+  $('#csv-target').onchange = function () { syncTarget(); $('#csv-file').dispatchEvent(new Event('change')); };
+  syncTarget();
+  var csvText = '';
+  $('#csv-file').onchange = async function () {
+    var file = this.files && this.files[0];
+    var pv = $('#csv-preview');
+    if (!file) { pv.innerHTML = ''; return; }
+    var buf = await file.arrayBuffer();
+    csvText = decodeCsvBytes(new Uint8Array(buf));
+    var p = await call('api_previewRoster', csvText);
+    if (p.errors.length) {
+      pv.innerHTML = '<div class="banner" style="background:var(--danger-soft)"><strong>名冊有錯誤，請修正後重新選擇檔案：</strong><ul>' +
+        p.errors.slice(0, 20).map(function (e) { return '<li>' + (e.line ? '第 ' + e.line + ' 行：' : '') + esc(e.msg) + '</li>'; }).join('') + '</ul></div>';
+      return;
+    }
+    pv.innerHTML = '<p><strong>共 ' + p.rows.length + ' 位學生</strong>，請確認內容：</p>' +
+      '<div class="table-wrap" style="max-height:320px;overflow:auto"><table class="list"><thead><tr><th>座號</th><th>姓名</th><th>備註</th></tr></thead><tbody>' +
+      p.rows.map(function (r) { return '<tr><td>' + r.seat + '</td><td>' + esc(r.name) + '</td><td>' + esc(r.note) + '</td></tr>'; }).join('') +
+      '</tbody></table></div><div class="row" style="margin-top:10px"><span class="spacer"></span><button type="button" class="btn primary" id="csv-go">確認匯入</button></div>';
+    $('#csv-go').onclick = async function () {
+      var target = $('#csv-target').value;
+      var name = $('#csv-name').value.trim();
+      if (!target && !name) { toast('請輸入班級名稱', 'error'); $('#csv-name').focus(); return; }
+      this.disabled = true;
+      try {
+        var res = await call('api_importRoster', { unitId: target || null, name: name, note: $('#csv-note').value, csvText: csvText });
+        toast(target ? '已匯入 ' + res.count + ' 位學生' : '已建立班級 ' + res.unit.name + '（' + res.count + ' 位學生）');
+        setUnit(res.unit.id);
+        await reloadUnits();
+        reload();
+      } catch (e) { this.disabled = false; }
+    };
+  };
+
+  $('#unit-blank').onclick = function () { openUnitEditor(null, reload); };
+  $all('.unit-card').forEach(function (card) {
+    var u = active.filter(function (x) { return x.id === card.dataset.id; })[0];
+    var use = $('[data-act=use]', card);
+    if (use) use.onclick = function () { setUnit(u.id); renderUnitPicker(); reload(); };
+    $('[data-act=edit]', card).onclick = function () { openUnitEditor(u, reload); };
+    $('[data-act=archive]', card).onclick = async function () {
+      if (!(await confirmBox('封存「' + u.name + '」？封存後不會出現在班級選單，紀錄仍保留，可隨時還原。', '封存'))) return;
+      await call('api_archiveUnit', u.id, true);
+      toast('已封存');
+      await reloadUnits();
+      reload();
+    };
+  });
+  $all('.arch-row').forEach(function (row) {
+    var u = archived.filter(function (x) { return x.id === row.dataset.id; })[0];
+    $('[data-act=restore]', row).onclick = async function () {
+      await call('api_archiveUnit', u.id, false);
+      toast('已還原');
+      await reloadUnits();
+      reload();
+    };
+    $('[data-act=purge]', row).onclick = function () {
+      var body = h('<div><p style="margin-top:0">永久刪除會一併刪除這個班級的<strong>所有學生、紀錄、分類與模板</strong>，無法復原。</p>' +
+        '<label class="field"><span>請輸入班級名稱「' + esc(u.name) + '」以確認</span><input type="text" id="purge-name" aria-label="確認班級名稱"></label></div>');
+      openModal({
+        title: '永久刪除班級', body: body, actions: [
+          { label: '取消' },
+          { label: '永久刪除', cls: 'danger-bg', onClick: function () {
+            if ($('#purge-name', body).value.trim() !== u.name) { toast('班級名稱不符', 'error'); return false; }
+            return call('api_deleteUnit', u.id).then(function () { toast('已永久刪除'); reload(); });
+          } },
+        ],
+      });
+    };
+  });
+  if (cur) renderStudents($('#stu-section'), cur);
+  else $('#stu-section').remove();
+};
+
+function openUnitEditor(u, done) {
+  var body = h('<div><label class="field"><span>班級名稱</span><input type="text" id="ue-name" aria-label="班級名稱"></label>' +
+    '<label class="field" style="margin-top:10px"><span>備註</span><input type="text" id="ue-note" aria-label="備註"></label></div>');
+  $('#ue-name', body).value = u ? u.name : '';
+  $('#ue-note', body).value = u ? u.note : '';
+  openModal({
+    title: u ? '編輯班級' : '建立空白班級', body: body, actions: [
+      { label: '取消' },
+      { label: '儲存', cls: 'primary', onClick: function () {
+        var data = { name: $('#ue-name', body).value, note: $('#ue-note', body).value };
+        var p = u ? call('api_updateUnit', Object.assign({ id: u.id }, data)) : call('api_createUnit', data);
+        return p.then(async function (nu) { if (!u) setUnit(nu.id); toast('已儲存'); await reloadUnits(); done(); });
+      } },
+    ],
+  });
+}
+
+async function renderStudents(sec, unit) {
+  var all = await call('api_listStudents', unit.id, true);
+  var recs = await call('api_queryRecords', { unitId: unit.id });
+  var cnt = {};
+  recs.forEach(function (r) { splitIdsClient(r.studentIds).forEach(function (id) { cnt[id] = (cnt[id] || 0) + 1; }); });
+  var act = all.filter(function (s) { return !s.archived; });
+  var arch = all.filter(function (s) { return s.archived; });
+  var again = function () { renderStudents(sec, unit); };
+  sec.innerHTML = '<div class="row"><h2 style="margin:0">【' + esc(unit.name) + '】學生名冊</h2><span class="muted small">共 ' + act.length + ' 位</span>' +
+    '<span class="spacer"></span><button type="button" class="btn primary sm" id="stu-add">單筆新增學生</button></div>' +
+    '<div class="table-wrap" style="margin-top:10px"><table class="list" id="stu-table"><thead><tr><th>座號</th><th>姓名</th><th>備註／聯絡方式</th><th>紀錄數</th><th></th></tr></thead><tbody>' +
+    act.map(function (s) {
+      return '<tr data-id="' + esc(s.id) + '"><td>' + s.seat + '</td><td><strong>' + esc(s.name) + '</strong></td><td>' + esc(s.note) + '</td><td>' + (cnt[s.id] || 0) + '</td>' +
+        '<td class="row" style="justify-content:flex-end;gap:2px"><button type="button" class="btn sm link" data-act="recs">查看紀錄</button>' +
+        '<button type="button" class="btn sm link" data-act="edit" aria-label="編輯：' + esc(s.name) + '">編輯</button>' +
+        '<button type="button" class="btn sm link danger" data-act="arch" aria-label="封存：' + esc(s.name) + '">封存</button></td></tr>';
+    }).join('') + '</tbody></table></div>' +
+    (arch.length ? '<details style="margin-top:10px"><summary>已封存的學生（' + arch.length + '）</summary>' + arch.map(function (s) {
+      return '<div class="row arch-row" data-id="' + esc(s.id) + '"><span>' + s.seat + ' ' + esc(s.name) + '</span><span class="spacer"></span>' +
+        '<button type="button" class="btn sm" data-act="restore" aria-label="還原：' + esc(s.name) + '">還原</button></div>';
+    }).join('') + '</details>' : '');
+  $('#stu-add', sec).onclick = function () { openStudentEditor(unit, null, act, again); };
+  $all('#stu-table tbody tr', sec).forEach(function (tr) {
+    var s = act.filter(function (x) { return x.id === tr.dataset.id; })[0];
+    $('[data-act=edit]', tr).onclick = function () { openStudentEditor(unit, s, act, again); };
+    $('[data-act=recs]', tr).onclick = function () { go('query', { filters: { studentId: s.id } }); };
+    $('[data-act=arch]', tr).onclick = async function () {
+      if (!(await confirmBox('封存學生「' + s.name + '」？例如轉出時使用。既有紀錄會保留。', '封存'))) return;
+      await call('api_archiveStudent', s.id, true);
+      toast('已封存 ' + s.name);
+      again();
+    };
+  });
+  $all('.arch-row', sec).forEach(function (row) {
+    $('[data-act=restore]', row).onclick = async function () {
+      await call('api_archiveStudent', row.dataset.id, false);
+      toast('已還原');
+      again();
+    };
+  });
+}
+
+function openStudentEditor(unit, s, act, done) {
+  var nextSeat = act.reduce(function (m, x) { return Math.max(m, x.seat); }, 0) + 1;
+  var body = h('<div class="grid">' +
+    '<label class="field"><span>座號</span><input type="number" min="1" step="1" id="se-seat" aria-label="座號"></label>' +
+    '<label class="field"><span>姓名</span><input type="text" id="se-name" aria-label="姓名"></label>' +
+    '<label class="field" style="grid-column:1/-1"><span>備註／聯絡方式</span><input type="text" id="se-note" aria-label="備註"></label></div>');
+  $('#se-seat', body).value = s ? s.seat : nextSeat;
+  $('#se-name', body).value = s ? s.name : '';
+  $('#se-note', body).value = s ? s.note : '';
+  openModal({
+    title: s ? '編輯學生' : '新增學生', body: body, actions: [
+      { label: '取消' },
+      { label: '儲存', cls: 'primary', onClick: function () {
+        return call('api_saveStudent', { id: s ? s.id : undefined, unitId: unit.id, seat: $('#se-seat', body).value, name: $('#se-name', body).value, note: $('#se-note', body).value })
+          .then(function () { toast('已儲存'); done(); });
+      } },
+    ],
+  });
+}
+
+// ---- 設定 ----
+App.pages.settings = async function (view) {
+  var p = App.state.profile;
+  var unit = currentUnit();
+  view.innerHTML =
+    '<div class="page-head"><div><h1>設定</h1><p>個人資料、' + (unit ? '「' + esc(unit.name) + '」的分類與模板、' : '') + '資料維護</p></div></div>' +
+    '<section class="card"><h2>個人資料</h2><div class="grid">' +
+    '<label class="field"><span>顯示名稱</span><input type="text" id="pf-name" aria-label="顯示名稱"></label>' +
+    '<label class="field"><span>學校名稱</span><input type="text" id="pf-school" aria-label="學校名稱"></label>' +
+    '<label class="field"><span>身分</span><select id="pf-role" aria-label="身分">' +
+    ['homeroom', 'subject', 'admin'].map(function (r) { return '<option value="' + r + '">' + ROLE_INFO[r].label + '</option>'; }).join('') + '</select></label></div>' +
+    '<div class="row" style="margin-top:12px"><span class="spacer"></span><button type="button" class="btn primary" id="pf-save">儲存個人資料</button></div></section>' +
+    '<div id="unit-settings"></div>' +
+    '<section class="card"><h2>資料維護</h2>' +
+    '<div class="maint"><div><strong>資料健康檢查</strong><p class="muted small">檢查工作表與欄位是否完整，必要時可一鍵修復。</p></div>' +
+    '<button type="button" class="btn" id="hc-run">執行檢查</button></div><div id="hc-out"></div>' +
+    '<div class="maint"><div><strong>建立備份</strong><p class="muted small">把整份試算表複製一份到你的雲端硬碟。</p></div>' +
+    '<button type="button" class="btn" id="bk-run">建立備份</button></div>' +
+    '<div class="maint"><div><strong>從舊版匯入</strong><p class="muted small">更新到新版後，貼上舊版試算表的網址，就能把資料搬過來。目前資料會先自動備份，再被取代。</p>' +
+    '<input type="url" id="im-url" aria-label="舊版試算表網址" placeholder="https://docs.google.com/spreadsheets/d/…"></div>' +
+    '<button type="button" class="btn" id="im-run">匯入</button></div>' +
+    '<p class="muted small" style="margin-bottom:0">教師工作台 ' + esc(App.state.appVersion || '') + '・所有資料都存在你自己的 Google 試算表中。</p></section>';
+  $('#pf-name').value = p.displayName; $('#pf-school').value = p.school; $('#pf-role').value = p.role;
+  $('#pf-save').onclick = async function () {
+    var patch = { displayName: $('#pf-name').value, school: $('#pf-school').value, role: $('#pf-role').value };
+    if (patch.role !== p.role && !(await confirmBox('切換為「' + ROLE_INFO[patch.role].label + '」身分？\n只會改變顯示的頁面，不會刪除任何資料。', '確定切換'))) return;
+    App.state.profile = await call('api_updateProfile', patch);
+    App.state.units = await call('api_listUnits', false);
+    toast('已儲存個人資料');
+    renderShell();
+    go('settings');
+  };
+  $('#hc-run').onclick = async function () {
+    var r = await call('api_healthCheck', false);
+    renderHealth(r);
+  };
+  function renderHealth(r) {
+    var out = $('#hc-out');
+    if (r.ok && !r.issues.length) { out.innerHTML = '<div class="banner">資料狀態良好，沒有發現問題。</div>'; return; }
+    out.innerHTML = '<div class="banner" style="background:var(--danger-soft)"><ul style="margin:0;padding-left:20px">' + r.issues.map(function (i) {
+      return '<li>' + esc(i.table) + '：' + esc(i.problem) + (i.fixed ? '（已修復）' : '') + '</li>';
+    }).join('') + '</ul>' + (r.issues.some(function (i) { return !i.fixed; }) ? '<button type="button" class="btn sm" id="hc-fix" style="margin-top:8px">一鍵修復</button>' : '') + '</div>';
+    if ($('#hc-fix')) $('#hc-fix').onclick = async function () { renderHealth(await call('api_healthCheck', true)); };
+  }
+  $('#bk-run').onclick = async function () {
+    this.disabled = true;
+    try {
+      var b = await call('api_backup');
+      openModal({ title: '備份完成', body: '<p style="margin-top:0">已建立「' + esc(b.name) + '」。</p><p><a class="btn primary" target="_blank" rel="noopener" href="' + esc(b.url) + '">開啟備份</a></p>' });
+    } finally { this.disabled = false; }
+  };
+  $('#im-run').onclick = async function () {
+    var url = $('#im-url').value.trim();
+    if (!url) { toast('請貼上舊版試算表的網址', 'error'); return; }
+    if (!(await confirmBox('匯入會以舊版資料取代目前所有資料（會先自動備份）。確定要匯入？', '匯入', true))) return;
+    var r = await call('api_importFromSpreadsheet', url);
+    var lines = Object.keys(r.imported).map(function (k) { return k + '：' + r.imported[k] + ' 筆'; });
+    openModal({
+      title: '匯入完成',
+      body: '<p style="margin-top:0">已先備份為「' + esc(r.backupName) + '」。</p><p>' + esc(lines.join('、')) + '</p>' +
+        (r.skipped.length ? '<p class="muted">舊版缺少的資料表（已略過）：' + esc(r.skipped.join('、')) + '</p>' : ''),
+      actions: [{ label: '重新載入', cls: 'primary', onClick: function () { boot(); } }],
+    });
+  };
+  if (unit) renderUnitSettings($('#unit-settings'), unit);
+};
+
+function renderUnitSettings(root, unit) {
+  Promise.all([call('api_listTags', unit.id), call('api_listTemplates', unit.id), call('api_listPointItems', unit.id)]).then(function (r) {
+    var tags = r[0], tpls = r[1], pts = r[2];
+    var tagName = {};
+    tags.forEach(function (t) { tagName[t.id] = t.name; });
+    var again = function () { renderUnitSettings(root, unit); };
+    var showPoints = role() !== 'admin';
+    root.innerHTML =
+      '<section class="card"><div class="row"><h2 style="margin:0">【' + esc(unit.name) + '】事務分類</h2><span class="spacer"></span>' +
+      '<button type="button" class="btn primary sm" id="tag-add">新增分類</button></div>' +
+      '<div class="table-wrap" style="margin-top:10px"><table class="list" id="tag-table"><thead><tr><th>標籤</th><th>說明</th><th></th></tr></thead><tbody>' +
+      tags.map(function (t) {
+        return '<tr data-id="' + esc(t.id) + '"><td><span class="chip tag" style="background:' + esc(t.color) + '">' + esc(t.name) + '</span></td><td class="muted">' + esc(t.description || '') +
+          '</td><td class="row" style="justify-content:flex-end"><button type="button" class="btn sm link" data-act="edit">編輯</button><button type="button" class="btn sm link danger" data-act="del">刪除</button></td></tr>';
+      }).join('') + '</tbody></table></div></section>' +
+      '<section class="card"><div class="row"><h2 style="margin:0">【' + esc(unit.name) + '】常用備註模板</h2><span class="spacer"></span>' +
+      '<button type="button" class="btn primary sm" id="tpl-add">新增模板</button></div>' +
+      '<div class="table-wrap" style="margin-top:10px"><table class="list" id="tpl-table"><thead><tr><th>名稱</th><th>適用分類</th><th>內容</th><th></th></tr></thead><tbody>' +
+      tpls.map(function (t) {
+        return '<tr data-id="' + esc(t.id) + '"><td><strong>' + esc(t.name) + '</strong></td><td>' + esc(tagName[t.tagId] || '全部') + '</td><td class="muted small clip">' + esc(t.content) +
+          '</td><td class="row" style="justify-content:flex-end"><button type="button" class="btn sm link" data-act="edit">編輯</button><button type="button" class="btn sm link danger" data-act="del">刪除</button></td></tr>';
+      }).join('') + '</tbody></table></div></section>' +
+      (showPoints ? '<section class="card"><div class="row"><h2 style="margin:0">【' + esc(unit.name) + '】加扣分設定</h2><span class="spacer"></span>' +
+        '<button type="button" class="btn primary sm" id="pt-add">新增加扣分項目</button></div>' +
+        '<div class="row" style="margin:10px 0"><label class="field" style="max-width:160px"><span>基本分</span><input type="number" step="1" id="pt-base" aria-label="基本分"></label>' +
+        '<button type="button" class="btn sm" id="pt-base-save" style="align-self:flex-end">儲存基本分</button></div>' +
+        '<div class="table-wrap"><table class="list" id="pt-table"><thead><tr><th>項目</th><th>分數</th><th></th></tr></thead><tbody>' +
+        pts.map(function (p) {
+          return '<tr data-id="' + esc(p.id) + '"><td>' + esc(p.label) + '</td><td>' + (p.points > 0 ? '+' : '') + p.points +
+            '</td><td class="row" style="justify-content:flex-end"><button type="button" class="btn sm link" data-act="edit">編輯</button><button type="button" class="btn sm link danger" data-act="del">刪除</button></td></tr>';
+        }).join('') + '</tbody></table></div></section>' : '');
+
+    var bindRows = function (tableId, list, editFn, delFn, label) {
+      $all('#' + tableId + ' tbody tr', root).forEach(function (tr) {
+        var item = list.filter(function (x) { return x.id === tr.dataset.id; })[0];
+        $('[data-act=edit]', tr).onclick = function () { editFn(item); };
+        $('[data-act=del]', tr).onclick = async function () {
+          if (!(await confirmBox('確定刪除' + label + '「' + (item.name || item.label) + '」？', '刪除', true))) return;
+          await call(delFn, item.id);
+          toast('已刪除');
+          again();
+        };
+      });
+    };
+
+    var editTag = function (t) {
+      var body = h('<div><label class="field"><span>分類名稱</span><input type="text" id="tg-name" aria-label="分類名稱"></label>' +
+        '<label class="field" style="margin-top:10px"><span>顏色</span><input type="color" id="tg-color" aria-label="顏色" style="height:40px;width:80px;padding:2px"></label>' +
+        '<label class="field" style="margin-top:10px"><span>說明</span><input type="text" id="tg-desc" aria-label="說明"></label></div>');
+      $('#tg-name', body).value = t ? t.name : '';
+      $('#tg-color', body).value = t ? t.color : '#0E7C6B';
+      $('#tg-desc', body).value = t ? t.description : '';
+      openModal({
+        title: t ? '編輯分類' : '新增分類', body: body, actions: [{ label: '取消' }, { label: '儲存', cls: 'primary', onClick: function () {
+          return call('api_saveTag', { id: t ? t.id : undefined, unitId: unit.id, name: $('#tg-name', body).value, color: $('#tg-color', body).value.toUpperCase(), description: $('#tg-desc', body).value })
+            .then(function () { toast('已儲存分類'); again(); });
+        } }],
+      });
+    };
+    var editTpl = function (t) {
+      var body = h('<div><label class="field"><span>模板名稱</span><input type="text" id="tp-name" aria-label="模板名稱"></label>' +
+        '<label class="field" style="margin-top:10px"><span>適用分類</span><select id="tp-tag" aria-label="適用分類"><option value="">全部</option>' +
+        tags.map(function (x) { return '<option value="' + esc(x.id) + '">' + esc(x.name) + '</option>'; }).join('') + '</select></label>' +
+        '<label class="field" style="margin-top:10px"><span>預設內容</span><textarea id="tp-content" rows="6" aria-label="預設內容" placeholder="例如：【違規情事】&#10;【輔導晤談重點】"></textarea></label></div>');
+      $('#tp-name', body).value = t ? t.name : '';
+      $('#tp-tag', body).value = t ? t.tagId : '';
+      $('#tp-content', body).value = t ? t.content : '';
+      openModal({
+        title: t ? '編輯模板' : '新增模板', body: body, actions: [{ label: '取消' }, { label: '儲存', cls: 'primary', onClick: function () {
+          return call('api_saveTemplate', { id: t ? t.id : undefined, unitId: unit.id, name: $('#tp-name', body).value, tagId: $('#tp-tag', body).value, content: $('#tp-content', body).value })
+            .then(function () { toast('已儲存模板'); again(); });
+        } }],
+      });
+    };
+    var editPt = function (pt) {
+      var body = h('<div class="grid"><label class="field"><span>項目名稱</span><input type="text" id="pi-label" aria-label="項目名稱"></label>' +
+        '<label class="field"><span>分數（加分為正、扣分為負）</span><input type="number" step="1" id="pi-points" aria-label="分數"></label></div>');
+      $('#pi-label', body).value = pt ? pt.label : '';
+      $('#pi-points', body).value = pt ? pt.points : '';
+      openModal({
+        title: pt ? '編輯加扣分項目' : '新增加扣分項目', body: body, actions: [{ label: '取消' }, { label: '儲存', cls: 'primary', onClick: function () {
+          return call('api_savePointItem', { id: pt ? pt.id : undefined, unitId: unit.id, label: $('#pi-label', body).value, points: $('#pi-points', body).value })
+            .then(function () { toast('已儲存'); again(); });
+        } }],
+      });
+    };
+    $('#tag-add', root).onclick = function () { editTag(null); };
+    $('#tpl-add', root).onclick = function () { editTpl(null); };
+    bindRows('tag-table', tags, editTag, 'api_deleteTag', '分類');
+    bindRows('tpl-table', tpls, editTpl, 'api_deleteTemplate', '模板');
+    if (showPoints) {
+      $('#pt-add', root).onclick = function () { editPt(null); };
+      bindRows('pt-table', pts, editPt, 'api_deletePointItem', '項目');
+      $('#pt-base', root).value = unit.basePoints || 0;
+      $('#pt-base-save', root).onclick = async function () {
+        var nu = await call('api_updateUnit', { id: unit.id, basePoints: $('#pt-base', root).value });
+        App.state.units = App.state.units.map(function (u) { return u.id === nu.id ? nu : u; });
+        unit = nu;
+        toast('已儲存基本分');
+      };
+    }
+  });
+}
+
+// ---- 親師溝通紀錄單 ----
+App.pages.parent = async function (view) {
+  var unit = needUnit(view);
+  if (!unit) return;
+  var students = await call('api_listStudents', unit.id, false);
+  var range = semesterRange(todayLocal());
+  view.innerHTML =
+    '<div class="page-head"><div><h1>親師溝通紀錄單</h1><p>只會列出勾選「列入親師溝通紀錄單」的紀錄，不會顯示其他學生姓名。</p></div></div>' +
+    '<section class="card"><div class="grid">' +
+    '<label class="field"><span>學生</span><select id="ps-stu" aria-label="學生"><option value="">請選擇學生…</option>' +
+    students.map(function (s) { return '<option value="' + esc(s.id) + '">' + esc(studentOption(s)) + '</option>'; }).join('') + '</select></label>' +
+    '<label class="field"><span>期間從</span><input type="date" id="ps-from" aria-label="期間從"></label>' +
+    '<label class="field"><span>到</span><input type="date" id="ps-to" aria-label="期間到"></label></div>' +
+    '<label class="field" style="margin-top:12px"><span>導師的話</span><textarea id="ps-note" rows="4" aria-label="導師的話" placeholder="給家長的鼓勵或提醒…"></textarea></label>' +
+    '<div class="row" style="margin-top:12px"><span class="spacer"></span><span class="row" id="ps-export"></span></div></section>' +
+    '<section class="card"><h2>預覽</h2><div id="ps-preview"><p class="empty">請先選擇學生。</p></div></section>';
+  $('#ps-from').value = range.from; $('#ps-to').value = range.to;
+  var args = function () {
+    return { unitId: unit.id, studentId: $('#ps-stu').value, from: $('#ps-from').value, to: $('#ps-to').value, teacherNote: $('#ps-note').value };
+  };
+  var preview = async function () {
+    var a = args();
+    var pv = $('#ps-preview');
+    if (!a.studentId) { pv.innerHTML = '<p class="empty">請先選擇學生。</p>'; return; }
+    var m = await call('api_previewParentSheet', a);
+    pv.innerHTML = '<p class="muted small" style="margin-top:0">' + m.headerLines.map(esc).join('｜') + '</p>' +
+      (m.rows.length ? '<div class="table-wrap"><table class="list"><thead><tr>' + m.columns.map(function (c) { return '<th>' + c + '</th>'; }).join('') + '</tr></thead><tbody>' +
+        m.rows.map(function (r) { return '<tr>' + r.map(function (c) { return '<td style="white-space:pre-wrap">' + esc(c) + '</td>'; }).join('') + '</tr>'; }).join('') +
+        '</tbody></table></div>' : '<p class="empty">這段期間沒有勾選「列入親師溝通紀錄單」的紀錄。<br>可在新增或編輯事務時勾選。</p>') +
+      '<p><strong>' + esc(m.pointsSummary) + '</strong></p>';
+  };
+  ['#ps-stu', '#ps-from', '#ps-to'].forEach(function (id) { $(id).onchange = preview; });
+  exportButtons($('#ps-export'), function (fmt) {
+    var a = args();
+    if (!a.studentId) { toast('請先選擇學生', 'error'); return Promise.reject(new Error('no student')); }
+    a.format = fmt;
+    return call('api_exportParentSheet', a);
+  });
+};
+</script>

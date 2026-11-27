@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>教師工作台</title>
+  <meta name="description" content="給導師、科任教師與行政人員的記事提醒與班級事務紀錄系統。免費、資料存在你自己的 Google 試算表。">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #F4F6F5; --surface: #FFFFFF; --surface-2: #EAF0EE; --border: #DCE3E1;
+      --text: #1B2624; --muted: #5A6866; --primary: #0E7C6B; --primary-ink: #FFFFFF; --primary-soft: #E1F2EE;
+      --warn-soft: #FFF4E5; --warn: #9A4B00;
+      color-scheme: light;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #0F1514; --surface: #172120; --surface-2: #1E2B29; --border: #2C3B39;
+        --text: #E6EEEC; --muted: #9DB0AD; --primary: #3CC2A8; --primary-ink: #06201B; --primary-soft: #183A34;
+        --warn-soft: #3A2A14; --warn: #FFB466; color-scheme: dark;
+      }
+    }
+    :root[data-theme="dark"] {
+      --bg: #0F1514; --surface: #172120; --surface-2: #1E2B29; --border: #2C3B39;
+      --text: #E6EEEC; --muted: #9DB0AD; --primary: #3CC2A8; --primary-ink: #06201B; --primary-soft: #183A34;
+      --warn-soft: #3A2A14; --warn: #FFB466; color-scheme: dark;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.75 "Noto Sans TC", system-ui, -apple-system, "PingFang TC", "Microsoft JhengHei", sans-serif; }
+    a { color: var(--primary); }
+    .wrap { max-width: 1040px; margin: 0 auto; padding: 0 16px; }
+    header.hero { padding: 56px 0 32px; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--muted); margin-bottom: 18px; }
+    .mark { width: 34px; height: 34px; border-radius: 10px; background: var(--primary); color: var(--primary-ink); display: grid; place-items: center; }
+    h1 { font-size: clamp(30px, 6vw, 46px); line-height: 1.25; margin: 0 0 14px; letter-spacing: .01em; }
+    .lead { font-size: 18px; color: var(--muted); max-width: 680px; margin: 0 0 26px; }
+    .cta { display: inline-flex; align-items: center; gap: 8px; background: var(--primary); color: var(--primary-ink); text-decoration: none; font-weight: 700; padding: 13px 22px; border-radius: 12px; font-size: 17px; }
+    .cta:hover { filter: brightness(1.06); }
+    .cta-note { display: block; margin-top: 10px; font-size: 14px; color: var(--muted); }
+    .shot { margin: 34px 0 0; border-radius: 16px; overflow: hidden; border: 1px solid var(--border); box-shadow: 0 10px 40px rgba(16, 40, 36, .12); background: var(--surface); }
+    .shot img { display: block; width: 100%; height: auto; }
+    section { padding: 40px 0; }
+    h2 { font-size: 26px; margin: 0 0 18px; }
+    .roles { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 18px 20px; }
+    .card h3 { margin: 0 0 6px; font-size: 19px; }
+    .card ul { margin: 0; padding-left: 20px; color: var(--muted); }
+    .feature-row { display: grid; gap: 24px; grid-template-columns: 1.1fr .9fr; align-items: center; }
+    .feature-row .phone { max-width: 300px; justify-self: center; border-radius: 24px; overflow: hidden; border: 1px solid var(--border); box-shadow: 0 10px 40px rgba(16, 40, 36, .12); }
+    .feature-row .phone img { display: block; width: 100%; height: auto; }
+    .pri { display: inline-block; padding: 0 9px; border-radius: 999px; color: #fff; font-size: 13px; font-weight: 700; margin-right: 4px; }
+    ol.steps { list-style: none; padding: 0; margin: 0; counter-reset: s; display: grid; gap: 12px; }
+    ol.steps > li { counter-increment: s; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px 16px 64px; position: relative; }
+    ol.steps > li::before { content: counter(s); position: absolute; left: 18px; top: 16px; width: 32px; height: 32px; border-radius: 50%; background: var(--primary); color: var(--primary-ink); display: grid; place-items: center; font-weight: 700; }
+    ol.steps strong { display: block; font-size: 17px; }
+    ol.steps p { margin: 4px 0 0; color: var(--muted); }
+    .ui { display: inline-block; background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px; padding: 0 6px; font-size: 14px; color: var(--text); white-space: nowrap; }
+    .notice { background: var(--warn-soft); color: var(--text); border-radius: 12px; padding: 14px 16px; margin-top: 14px; }
+    .notice strong { color: var(--warn); }
+    details { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px 16px; margin-bottom: 10px; }
+    details summary { cursor: pointer; font-weight: 700; }
+    details p, details ul { color: var(--muted); margin: 8px 0 0; }
+    .privacy { background: var(--primary-soft); border-radius: 16px; padding: 22px; }
+    .privacy ul { margin: 0; padding-left: 20px; }
+    footer { padding: 30px 0 50px; color: var(--muted); font-size: 14px; border-top: 1px solid var(--border); margin-top: 20px; }
+    #copy-missing { display: none; }
+    @media (max-width: 720px) {
+      header.hero { padding-top: 32px; }
+      .feature-row { grid-template-columns: 1fr; }
+      ol.steps > li { padding-left: 56px; }
+      ol.steps > li::before { left: 14px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="hero">
+      <div class="brand"><div class="mark" aria-hidden="true">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 13h6"/></svg>
+      </div>教師工作台</div>
+      <h1>一打開，就知道今天要做什麼</h1>
+      <p class="lead">給導師、科任教師與行政人員的記事提醒與班級事務紀錄系統。免費使用，所有資料都存在你自己的 Google 試算表，不經過任何第三方伺服器。</p>
+      <a class="cta" id="copy-link" href="{{TEMPLATE_COPY_URL}}" target="_blank" rel="noopener">建立我的副本</a>
+      <span class="cta-note">需要 Google 帳號。安裝約 3 分鐘，步驟在下方。</span>
+      <p class="notice" id="copy-missing"><strong>範本連結尚未設定。</strong>請向分享這個頁面的老師索取「建立副本」連結。</p>
+      <figure class="shot"><img src="img/home.png" alt="教師工作台首頁：逾期、今日待辦與未來七天的記事和追蹤事項" width="2200" height="1520"></figure>
+    </header>
+
+    <section>
+      <h2>依你的身分，給你需要的功能</h2>
+      <div class="roles">
+        <div class="card"><h3>導師</h3><ul>
+          <li>班級事務紀錄、處理過程模板</li><li>加扣分自動計算與排行</li><li>親師溝通紀錄單（PDF／Word）</li><li>CSV 名冊匯入、多班級</li></ul></div>
+        <div class="card"><h3>科任教師</h3><ul>
+          <li>多個授課班級一鍵切換</li><li>課堂表現、作業繳交、課程進度紀錄</li><li>各班加扣分與統計</li></ul></div>
+        <div class="card"><h3>行政人員</h3><ul>
+          <li>記事提醒：急件、重要、普通</li><li>業務日誌：公文、會議、活動、採購</li><li>會議紀錄與公文追蹤模板</li></ul></div>
+      </div>
+    </section>
+
+    <section>
+      <div class="feature-row">
+        <div>
+          <h2>記事提醒，雜事不再漏掉</h2>
+          <p>首頁依序列出<strong>逾期未完成</strong>、<strong>今日待辦</strong>與<strong>未來 7 天</strong>的事項。每則記事可以標成
+            <span class="pri" style="background:#D32F2F">急件</span><span class="pri" style="background:#E8710A">重要</span><span class="pri" style="background:#607D8B">普通</span>，
+            打勾完成後收進「已完成紀錄」，日後隨時查得到。</p>
+          <p>事務紀錄設為「追蹤中」並填上追蹤日期，也會自動出現在首頁，可以直接結案或延後。</p>
+        </div>
+        <div class="phone"><img src="img/mobile.png" alt="手機上的首頁畫面" width="780" height="1560"></div>
+      </div>
+      <figure class="shot"><img src="img/record.png" alt="新增事務表單：分類標籤、處理過程模板與加扣分" width="2200" height="1520"></figure>
+    </section>
+
+    <section id="install">
+      <h2>安裝步驟</h2>
+      <ol class="steps">
+        <li><strong>建立副本</strong><p>按上方「建立我的副本」，在 Google 的畫面按 <span class="ui">建立副本</span>。你的雲端硬碟會多一份「教師工作台」試算表。</p></li>
+        <li><strong>開啟 Apps Script</strong><p>在那份試算表上方選單點 <span class="ui">擴充功能</span> → <span class="ui">Apps Script</span>。</p></li>
+        <li><strong>部署成網頁應用程式</strong><p>右上角 <span class="ui">部署</span> → <span class="ui">新增部署作業</span> → 齒輪選 <span class="ui">網頁應用程式</span>。
+          「執行身分」選 <span class="ui">我</span>，「誰可以存取」選 <span class="ui">只有我自己</span>，按 <span class="ui">部署</span>。</p></li>
+        <li><strong>授權並加入書籤</strong><p>依畫面授權（見下方常見問題）。完成後複製「網頁應用程式」網址，加入瀏覽器書籤或手機主畫面，之後從這裡開啟即可。</p></li>
+      </ol>
+      <p class="notice"><strong>第一次開啟時</strong>，系統會請你輸入名稱並選擇身分（導師／科任／行政），之後都可以在「設定」修改。</p>
+    </section>
+
+    <section>
+      <h2>常見問題</h2>
+      <details><summary>授權時出現「Google 尚未驗證這個應用程式」</summary>
+        <p>這是因為程式是你自己帳號裡的副本，不是上架的商業軟體。點 <span class="ui">進階</span> → <span class="ui">前往「教師工作台」（不安全）</span> → <span class="ui">允許</span> 即可。程式只會存取你自己的這份試算表，以及你用它匯出的檔案。</p></details>
+      <details><summary>學校帳號無法部署或授權</summary>
+        <p>部分學校的 Google Workspace 管理員會限制 Apps Script。請改用個人 Gmail 帳號建立副本，或請學校資訊組協助開放。</p></details>
+      <details><summary>Excel 名冊要怎麼匯入？</summary>
+        <p>在 Excel 另存新檔，類型選「CSV」，欄位依序為「座號,姓名,備註」。系統的「班級與名冊」頁可以下載範例檔，UTF-8 或 Big5 編碼都能讀取。</p></details>
+      <details><summary>有新版本時要怎麼更新？</summary>
+        <p>再按一次「建立我的副本」取得新版並完成部署，然後在新版的 <span class="ui">設定</span> → <span class="ui">從舊版匯入</span> 貼上舊試算表的網址。系統會先自動備份，再把資料搬過來。</p></details>
+      <details><summary>可以在手機上用嗎？</summary>
+        <p>可以。用手機瀏覽器開啟網頁應用程式網址，再「加入主畫面」，就能像 App 一樣開啟。</p></details>
+    </section>
+
+    <section>
+      <div class="privacy">
+        <h2>個資提醒</h2>
+        <ul>
+          <li>學生資料只存在<strong>你自己的</strong> Google 試算表，作者和其他使用者都看不到。</li>
+          <li>請不要把這份試算表共用給他人，部署時「誰可以存取」務必選「只有我自己」。</li>
+          <li>離職、調校或學年結束時，請自行備份並刪除不再需要的學生資料。</li>
+          <li>匯出的 PDF／Word 存在你雲端硬碟的「教師工作台匯出」資料夾，分享前請再次確認內容。</li>
+        </ul>
+      </div>
+    </section>
+
+    <footer>教師工作台 v1.0.0・開放原始碼，歡迎老師們自由使用與修改。</footer>
+  </div>
+  <script>
+    (function () {
+      var a = document.getElementById('copy-link');
+      if (a.getAttribute('href').indexOf('{{') === 0) {
+        a.removeAttribute('href');
+        a.style.opacity = '.5';
+        a.style.cursor = 'not-allowed';
+        document.getElementById('copy-missing').style.display = 'block';
+      }
+    })();
+  </script>
+</body>
+</html>

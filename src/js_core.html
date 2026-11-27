@@ -1,0 +1,227 @@
+<script>
+/* ===== 核心：後端呼叫、狀態、導覽、精靈、提示與對話框 ===== */
+var App = {
+  state: { profile: null, units: [], unitId: '', page: 'home', appVersion: '' },
+  pages: {},
+};
+var pending = 0;
+
+function $(sel, root) { return (root || document).querySelector(sel); }
+function $all(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
+function h(html) {
+  var t = document.createElement('template');
+  t.innerHTML = html.trim();
+  return t.content.firstElementChild;
+}
+var esc = escapeHtml;
+
+function storeGet(k) { try { return window.localStorage.getItem('tw.' + k); } catch (e) { return null; } }
+function storeSet(k, v) { try { window.localStorage.setItem('tw.' + k, v); } catch (e) { /* 無法使用時略過 */ } }
+
+/** 呼叫後端 api_*，回傳 Promise；失敗時顯示錯誤提示。 */
+function call(fn) {
+  var args = Array.prototype.slice.call(arguments, 1);
+  pending++; $('#busy').hidden = false;
+  return new Promise(function (resolve, reject) {
+    var done = function () { pending--; if (pending <= 0) { pending = 0; $('#busy').hidden = true; } };
+    google.script.run
+      .withSuccessHandler(function (r) { done(); resolve(r); })
+      .withFailureHandler(function (e) { done(); toast((e && e.message) || String(e), 'error'); reject(e); })[fn].apply(null, args);
+  });
+}
+
+function toast(msg, type) {
+  var t = h('<div class="toast ' + (type || '') + '"></div>');
+  t.textContent = msg;
+  $('#toasts').appendChild(t);
+  setTimeout(function () { t.remove(); }, type === 'error' ? 6000 : 2800);
+}
+
+/** 開啟對話框。body 可以是字串（HTML）或元素；actions 為 [{label, cls, onClick(close) -> false 表示不關閉}] */
+function openModal(opt) {
+  var d = $('#modal');
+  d.innerHTML = '';
+  d.appendChild(h('<div class="modal-head"></div>')).textContent = opt.title || '';
+  var body = h('<div class="modal-body"></div>');
+  if (typeof opt.body === 'string') body.innerHTML = opt.body; else if (opt.body) body.appendChild(opt.body);
+  d.appendChild(body);
+  var act = h('<div class="modal-actions"></div>');
+  var close = function () { if (d.open) d.close(); };
+  (opt.actions || [{ label: '關閉' }]).forEach(function (a) {
+    var b = h('<button type="button" class="btn ' + (a.cls || '') + '"></button>');
+    b.textContent = a.label;
+    b.onclick = function () {
+      var r = a.onClick ? a.onClick(close, body) : undefined;
+      if (r && typeof r.then === 'function') {
+        b.disabled = true;
+        r.then(function (v) { b.disabled = false; if (v !== false) close(); }, function () { b.disabled = false; });
+      } else if (r !== false) close();
+    };
+    act.appendChild(b);
+  });
+  d.appendChild(act);
+  if (!d.open) d.showModal();
+  return { close: close, body: body };
+}
+
+function confirmBox(msg, okLabel, danger) {
+  return new Promise(function (resolve) {
+    var settled = false;
+    openModal({
+      title: '請確認', body: '<p style="white-space:pre-line;margin:0">' + esc(msg) + '</p>',
+      actions: [
+        { label: '取消', onClick: function () { settled = true; resolve(false); } },
+        { label: okLabel || '確定', cls: danger ? 'primary danger-bg' : 'primary', onClick: function () { settled = true; resolve(true); } },
+      ],
+    });
+    $('#modal').addEventListener('close', function once() {
+      $('#modal').removeEventListener('close', once);
+      if (!settled) resolve(false);
+    });
+  });
+}
+
+// ---- 班級 ----
+function role() { return App.state.profile ? App.state.profile.role : 'homeroom'; }
+function classUnits() { return App.state.units.filter(function (u) { return u.kind !== 'admin' && !u.archived; }); }
+function currentUnit() {
+  if (role() === 'admin') return App.state.units.filter(function (u) { return u.kind === 'admin'; })[0] || null;
+  var list = classUnits();
+  return list.filter(function (u) { return u.id === App.state.unitId; })[0] || list[0] || null;
+}
+function setUnit(id) {
+  App.state.unitId = id;
+  storeSet('unitId', id);
+}
+async function reloadUnits() {
+  App.state.units = await call('api_listUnits', false);
+  renderUnitPicker();
+}
+
+function needUnit(el) {
+  var u = currentUnit();
+  if (u) return u;
+  el.innerHTML = '<div class="card empty"><p>還沒有任何班級。</p>' +
+    '<button class="btn primary" type="button" data-go="roster">前往建立班級</button></div>';
+  return null;
+}
+
+// ---- 版面 ----
+function renderShell() {
+  var p = App.state.profile;
+  var app = $('#app');
+  app.innerHTML =
+    '<header class="topbar"><div class="topbar-inner">' +
+    '<div class="topbar-row">' +
+    '<div class="brand"><div class="brand-mark" aria-hidden="true">' +
+    '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 13h6"/></svg>' +
+    '</div><div>教師工作台<small>' + esc(p.displayName) + '・' + esc(ROLE_INFO[p.role].label) + '</small></div></div>' +
+    '<label class="unit-picker" id="unit-picker"><span>目前班級</span><select id="unit-select"></select></label>' +
+    '</div>' +
+    '<nav class="main-nav" aria-label="主要功能"></nav>' +
+    '</div></header>' +
+    '<main class="main" id="view"></main>';
+  var nav = $('.main-nav');
+  NAV_BY_ROLE[p.role].forEach(function (id) {
+    var b = h('<button type="button"></button>');
+    b.dataset.page = id;
+    b.textContent = navLabel(id, p.role);
+    b.onclick = function () { go(id); };
+    nav.appendChild(b);
+  });
+  $('#unit-select').onchange = function (e) { setUnit(e.target.value); go(App.state.page); };
+  renderUnitPicker();
+}
+
+function renderUnitPicker() {
+  var picker = $('#unit-picker');
+  if (!picker) return;
+  var list = classUnits();
+  picker.hidden = role() === 'admin' || !list.length;
+  picker.style.display = picker.hidden ? 'none' : '';
+  var cur = currentUnit();
+  $('#unit-select').innerHTML = list.map(function (u) {
+    return '<option value="' + esc(u.id) + '"' + (cur && cur.id === u.id ? ' selected' : '') + '>' + esc(u.name) + '</option>';
+  }).join('');
+}
+
+function go(page, opts) {
+  if (NAV_BY_ROLE[role()].indexOf(page) < 0) page = 'home';
+  App.state.page = page;
+  $all('.main-nav button').forEach(function (b) {
+    if (b.dataset.page === page) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  });
+  var cur = $('.main-nav [aria-current]');
+  if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  var view = $('#view');
+  view.innerHTML = '';
+  var fn = App.pages[page];
+  if (!fn) { view.innerHTML = '<div class="card empty">此功能建置中</div>'; return; }
+  Promise.resolve(fn(view, opts || {})).catch(function (e) { console.error(e); });
+}
+
+document.addEventListener('click', function (e) {
+  var t = e.target.closest && e.target.closest('[data-go]');
+  if (t) { e.preventDefault(); go(t.dataset.go); }
+});
+
+// ---- 歡迎精靈 ----
+function renderWizard() {
+  var app = $('#app');
+  var chosen = '';
+  app.innerHTML =
+    '<div class="wizard"><div class="card">' +
+    '<h1>歡迎使用教師工作台</h1><p class="muted">第一次使用，請先完成以下設定。之後都可以在「設定」中修改。</p>' +
+    '<div class="grid" style="margin:16px 0">' +
+    '<label class="field"><span>顯示名稱 <b class="req" aria-hidden="true">*</b></span><input id="wz-name" type="text" placeholder="例如：王老師" maxlength="30"></label>' +
+    '<label class="field"><span>學校名稱（選填）</span><input id="wz-school" type="text" maxlength="40"></label>' +
+    '</div>' +
+    '<p style="margin:0 0 8px;font-weight:500">你的身分</p><div class="role-grid" id="wz-roles"></div>' +
+    '<p class="error-text" id="wz-err"></p>' +
+    '<div class="row"><span class="spacer"></span><button class="btn primary" type="button" id="wz-go">開始使用</button></div>' +
+    '</div></div>';
+  ['homeroom', 'subject', 'admin'].forEach(function (r) {
+    var b = h('<button type="button" class="role-card" aria-pressed="false"><strong>' + ROLE_INFO[r].label +
+      '</strong><span>' + ROLE_INFO[r].desc + '</span></button>');
+    b.onclick = function () {
+      chosen = r;
+      $all('#wz-roles .role-card').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+    };
+    $('#wz-roles').appendChild(b);
+  });
+  $('#wz-go').onclick = async function () {
+    var name = $('#wz-name').value.trim();
+    var err = $('#wz-err');
+    if (!name) { err.textContent = '請輸入顯示名稱'; return; }
+    if (!chosen) { err.textContent = '請選擇你的身分'; return; }
+    err.textContent = '';
+    this.disabled = true;
+    try {
+      App.state.profile = await call('api_setupProfile', { displayName: name, school: $('#wz-school').value, role: chosen });
+      App.state.units = await call('api_listUnits', false);
+      renderShell();
+      go(chosen === 'admin' ? 'home' : 'roster', { welcome: true });
+    } catch (e) {
+      this.disabled = false;
+    }
+  };
+  $('#wz-name').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('#wz-go').click(); });
+}
+
+// ---- 啟動 ----
+async function boot() {
+  try {
+    var b = await call('api_bootstrap');
+    App.state.profile = b.profile;
+    App.state.units = b.units;
+    App.state.appVersion = b.appVersion;
+    App.state.unitId = storeGet('unitId') || '';
+    if (!b.profile) renderWizard();
+    else { renderShell(); go('home'); }
+  } catch (e) {
+    $('#app').innerHTML = '<div class="card empty" style="margin:40px 16px">無法載入資料，請重新整理頁面。<br><span class="small"></span></div>';
+    $('#app .small').textContent = (e && e.message) || '';
+  }
+}
+window.addEventListener('load', boot);
+</script>

@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>教師工作台</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+  <?!= include('css'); ?>
+</head>
+<body>
+  <div id="busy" class="busy" hidden></div>
+  <div id="app" class="app">
+    <div class="boot">載入中…</div>
+  </div>
+  <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
+  <dialog id="modal" class="modal"></dialog>
+  <?!= include('client_lib'); ?>
+  <?!= include('js_core'); ?>
+  <?!= include('js_home'); ?>
+  <?!= include('js_records'); ?>
+  <?!= include('js_admin'); ?>
+</body>
+</html>

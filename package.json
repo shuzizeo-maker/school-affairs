@@ -1,0 +1,15 @@
+{
+  "name": "teacher-workbench",
+  "version": "1.0.0",
+  "private": true,
+  "description": "教師工作台：Google Apps Script 版班級事務紀錄與記事提醒系統",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "preview": "node dev/preview-server.js",
+    "smoke": "node --test --test-concurrency=1 e2e/*.spec.js",
+    "push": "clasp push"
+  },
+  "devDependencies": {
+    "@google/clasp": "3.4.1"
+  }
+}

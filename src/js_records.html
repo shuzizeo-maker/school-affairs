@@ -1,0 +1,434 @@
+<script>
+/* ===== 新增事務、事務查詢、加扣分、統計 ===== */
+var TARGET_LABEL = { student: '個別學生', students: '多位學生', class: '全班', none: '無特定學生' };
+
+function studentOption(s) { return '[' + ('0' + s.seat).slice(-2) + '] ' + s.name + (s.archived ? '（已封存）' : ''); }
+
+async function loadUnitData(unitId) {
+  var r = await Promise.all([
+    call('api_listStudents', unitId, false), call('api_listTags', unitId),
+    call('api_listTemplates', unitId), call('api_listPointItems', unitId),
+  ]);
+  return { students: r[0], tags: r[1], templates: r[2], pointItems: r[3] };
+}
+
+App.openRecord = function (id) {
+  call('api_getRecord', id).then(function (r) {
+    // 紀錄所屬班級仍在使用中時才切換目前班級；封存班級的紀錄直接以該班資料開啟
+    var active = classUnits().some(function (u) { return u.id === r.unitId; });
+    if (role() !== 'admin' && active && r.unitId !== (currentUnit() || {}).id) { setUnit(r.unitId); renderUnitPicker(); }
+    go('records', { record: r });
+  });
+};
+
+// ---- 新增／編輯事務 ----
+App.pages.records = async function (view, opts) {
+  var rec = opts.record || null;
+  var unit;
+  if (rec) {
+    unit = (await call('api_listUnits', true)).filter(function (u) { return u.id === rec.unitId; })[0];
+    if (!unit) { view.innerHTML = '<div class="card empty">找不到這筆紀錄所屬的班級。</div>'; return; }
+  } else {
+    unit = needUnit(view);
+    if (!unit) return;
+  }
+  var isAdmin = unit.kind === 'admin';
+  var d = await loadUnitData(unit.id);
+  if (rec) {
+    // 編輯舊紀錄時，保留已封存但仍在紀錄中的學生
+    var keep = splitIdsClient(rec.studentIds);
+    d.students = (await call('api_listStudents', unit.id, true)).filter(function (s) {
+      return !s.archived || keep.indexOf(s.id) >= 0;
+    });
+  }
+  var tagId = rec ? rec.tagId : '';
+  var title = isAdmin ? '業務日誌' : '新增事務';
+  view.innerHTML =
+    '<div class="page-head"><div><h1>' + (rec ? '編輯紀錄' : title) + '</h1><p>' + esc(unit.name) + (unit.archived ? '（已封存）' : '') + '</p></div></div>' +
+    '<form class="card" id="rec-form" novalidate>' +
+    '<div class="grid">' +
+    '<label class="field"><span>發生日期 <b class="req" aria-hidden="true">*</b></span><input type="date" id="r-date" aria-label="發生日期"></label>' +
+    (isAdmin ? '' : '<label class="field"><span>對象類型</span><select id="r-target" aria-label="對象類型">' +
+      ['student', 'students', 'class', 'none'].map(function (t) { return '<option value="' + t + '">' + TARGET_LABEL[t] + '</option>'; }).join('') +
+      '</select></label>') +
+    '<label class="field"><span>處理狀態</span><select id="r-status" aria-label="處理狀態"><option value="closed">已結案（無須後續處置）</option><option value="followup">追蹤中</option></select></label>' +
+    '<label class="field" id="r-fu-wrap"><span>追蹤日期 <b class="req" aria-hidden="true">*</b></span><input type="date" id="r-fu" aria-label="追蹤日期"></label>' +
+    '</div>' +
+    (isAdmin ? '' : '<div id="r-stu-wrap" style="margin-top:12px"></div>') +
+    '<div class="field" style="margin-top:14px"><span>事務分類 <b class="req" aria-hidden="true">*</b></span><div class="row" role="radiogroup" aria-label="事務分類" id="r-tags"></div></div>' +
+    '<label class="field" style="margin-top:14px"><span>事件標題 <b class="req" aria-hidden="true">*</b></span><input type="text" id="r-title" aria-label="事件標題" maxlength="120" placeholder="例如：早自習未到校電話確認"></label>' +
+    '<div class="field" style="margin-top:14px"><span>快速套用模板</span><div class="row" id="r-tpls"></div></div>' +
+    '<label class="field" style="margin-top:8px"><span>處理過程與備註</span><textarea id="r-content" aria-label="處理過程與備註" rows="7" placeholder="處理過程、學生自述、家長回饋或約定追蹤事項…"></textarea></label>' +
+    (isAdmin ? '' :
+      '<div class="field" style="margin-top:14px"><span>加扣分（選填）</span><div class="row" id="r-pts"></div>' +
+      '<div class="row" style="margin-top:6px"><input type="number" id="r-points" step="1" style="max-width:120px" aria-label="分數" placeholder="分數"></div></div>') +
+    (role() === 'homeroom' ? '<label class="row" style="margin-top:14px"><input type="checkbox" id="r-parent"> 列入親師溝通紀錄單</label>' : '') +
+    '<p class="error-text" id="rec-err"></p>' +
+    '<div class="row"><span class="spacer"></span>' + (rec ? '<button type="button" class="btn" id="r-cancel">取消</button>' : '') +
+    '<button type="submit" class="btn primary">儲存紀錄</button></div>' +
+    '</form>';
+
+  var f = $('#rec-form');
+  $('#r-date').value = rec ? rec.date : todayLocal();
+  $('#r-status').value = rec ? rec.status : 'closed';
+  $('#r-fu').value = rec && rec.followUpDate ? rec.followUpDate : addDaysLocal(todayLocal(), 7);
+  $('#r-title').value = rec ? rec.title : '';
+  $('#r-content').value = rec ? rec.content : '';
+  if ($('#r-points')) $('#r-points').value = rec && rec.points !== '' ? rec.points : '';
+  if ($('#r-parent')) $('#r-parent').checked = !!(rec && rec.parentVisible);
+  var syncFu = function () { $('#r-fu-wrap').style.display = $('#r-status').value === 'followup' ? '' : 'none'; };
+  $('#r-status').onchange = syncFu; syncFu();
+
+  // 學生選擇
+  var selected = rec ? splitIdsClient(rec.studentIds) : [];
+  var renderStudents = function () {
+    var wrap = $('#r-stu-wrap');
+    if (!wrap) return;
+    var t = $('#r-target').value;
+    if (t === 'student') {
+      wrap.innerHTML = '<label class="field"><span>學生 <b class="req" aria-hidden="true">*</b></span><select id="r-stu" aria-label="學生"><option value="">請選擇學生…</option>' +
+        d.students.map(function (s) { return '<option value="' + esc(s.id) + '">' + esc(studentOption(s)) + '</option>'; }).join('') + '</select></label>';
+      $('#r-stu').value = selected[0] || '';
+    } else if (t === 'students') {
+      wrap.innerHTML = '<div class="field"><span>學生（可複選） <b class="req" aria-hidden="true">*</b></span><div class="stu-grid">' +
+        d.students.map(function (s) {
+          return '<label class="stu-pick"><input type="checkbox" value="' + esc(s.id) + '"' + (selected.indexOf(s.id) >= 0 ? ' checked' : '') + '> ' + esc(studentOption(s)) + '</label>';
+        }).join('') + '</div></div>';
+    } else {
+      wrap.innerHTML = '<p class="muted small" style="margin:0">' + (t === 'class' ? '將套用到全班 ' + d.students.length + ' 位學生。' : '這筆紀錄不指定學生。') + '</p>';
+    }
+  };
+  if ($('#r-target')) {
+    $('#r-target').value = rec ? rec.targetType : 'student';
+    $('#r-target').onchange = function () { selected = currentSelection(); renderStudents(); };
+    renderStudents();
+  }
+  function currentSelection() {
+    if ($('#r-stu')) return $('#r-stu').value ? [$('#r-stu').value] : [];
+    return $all('#r-stu-wrap input:checked').map(function (x) { return x.value; });
+  }
+
+  // 分類
+  d.tags.forEach(function (t) {
+    var b = h('<button type="button" class="chip tag" role="radio"></button>');
+    b.textContent = t.name;
+    b.style.background = t.color;
+    b.title = t.description || '';
+    b.onclick = function () {
+      tagId = t.id;
+      $all('#r-tags [role=radio]').forEach(function (x) { x.setAttribute('aria-checked', String(x === b)); x.setAttribute('aria-pressed', String(x === b)); });
+    };
+    $('#r-tags').appendChild(b);
+    if (t.id === tagId) b.click();
+  });
+  if (!d.tags.length) $('#r-tags').innerHTML = '<span class="muted small">本班尚無分類，請到「設定」新增。</span>';
+
+  // 模板
+  d.templates.forEach(function (tp) {
+    var b = h('<button type="button" class="chip"></button>');
+    b.textContent = tp.name;
+    b.onclick = async function () {
+      var ta = $('#r-content');
+      if (ta.value.trim() && !(await confirmBox('處理過程已有內容，要把模板加在後面嗎？', '加在後面'))) return;
+      ta.value = ta.value.trim() ? ta.value.replace(/\s*$/, '') + '\n\n' + tp.content : tp.content;
+      if (tp.tagId && !tagId) { var tb = $all('#r-tags [role=radio]')[d.tags.map(function (x) { return x.id; }).indexOf(tp.tagId)]; if (tb) tb.click(); }
+      ta.focus();
+    };
+    $('#r-tpls').appendChild(b);
+  });
+  if (!d.templates.length) $('#r-tpls').innerHTML = '<span class="muted small">本班尚無模板。</span>';
+
+  // 加扣分項目
+  if ($('#r-pts')) d.pointItems.forEach(function (p) {
+    var b = h('<button type="button" class="chip"></button>');
+    b.textContent = p.label + ' ' + (p.points > 0 ? '+' : '') + p.points;
+    b.onclick = function () {
+      $('#r-points').value = p.points;
+      if (!$('#r-title').value.trim()) $('#r-title').value = p.label;
+    };
+    $('#r-pts').appendChild(b);
+  });
+
+  if ($('#r-cancel')) $('#r-cancel').onclick = function () { go('home'); };
+  f.onsubmit = async function (e) {
+    e.preventDefault();
+    var err = $('#rec-err');
+    var data = {
+      id: rec ? rec.id : undefined, unitId: unit.id, date: $('#r-date').value,
+      targetType: isAdmin ? 'none' : $('#r-target').value,
+      studentIds: isAdmin ? [] : currentSelection(),
+      status: $('#r-status').value, followUpDate: $('#r-fu').value, tagId: tagId,
+      title: $('#r-title').value, content: $('#r-content').value,
+      points: $('#r-points') ? $('#r-points').value : '', parentVisible: $('#r-parent') ? $('#r-parent').checked : false,
+    };
+    var msg = '';
+    if (!data.date) msg = '請選擇發生日期';
+    else if (data.targetType === 'student' && data.studentIds.length !== 1) msg = '請選擇學生';
+    else if (data.targetType === 'students' && data.studentIds.length < 2) msg = '「多位學生」請至少選擇兩位';
+    else if (data.status === 'followup' && !data.followUpDate) msg = '追蹤中的事務請設定追蹤日期';
+    else if (!data.tagId) msg = '請選擇事務分類';
+    else if (!data.title.trim()) msg = '請輸入事件標題';
+    err.textContent = msg;
+    if (msg) return;
+    var btn = $('button[type=submit]', f);
+    btn.disabled = true;
+    try {
+      await call('api_saveRecord', data);
+      toast('已儲存紀錄');
+      if (rec) go('home');
+      else App.pages.records(view, {});
+    } catch (ex) {
+      err.textContent = (ex && ex.message) || '';
+      btn.disabled = false;
+    }
+  };
+};
+
+function splitIdsClient(s) { return String(s || '').split(',').filter(function (x) { return x; }); }
+
+// ---- 事務查詢 ----
+App.pages.query = async function (view, opts) {
+  var unit = needUnit(view);
+  if (!unit) return;
+  var d = await loadUnitData(unit.id);
+  var allStudents = await call('api_listStudents', unit.id, true);
+  var fl = opts.filters || {};
+  var isAdmin = role() === 'admin';
+  view.innerHTML =
+    '<div class="page-head"><div><h1>' + navLabel('query', role()) + '</h1><p>' + esc(unit.name) + '</p></div>' +
+    '<div class="row" id="q-export"></div></div>' +
+    '<div class="card"><div class="grid" id="q-filters">' +
+    (isAdmin ? '' : '<label class="field"><span>學生</span><select id="q-stu" aria-label="學生"><option value="">全部學生</option>' +
+      allStudents.map(function (s) { return '<option value="' + esc(s.id) + '">' + esc(studentOption(s)) + '</option>'; }).join('') + '</select></label>') +
+    '<label class="field"><span>分類</span><select id="q-tag" aria-label="分類"><option value="">全部分類</option>' +
+    d.tags.map(function (t) { return '<option value="' + esc(t.id) + '">' + esc(t.name) + '</option>'; }).join('') + '</select></label>' +
+    '<label class="field"><span>狀態</span><select id="q-status" aria-label="狀態"><option value="">全部</option><option value="followup">追蹤中</option><option value="closed">已結案</option></select></label>' +
+    '<label class="field"><span>日期從</span><input type="date" id="q-from"></label>' +
+    '<label class="field"><span>到</span><input type="date" id="q-to"></label>' +
+    '<label class="field"><span>關鍵字</span><input type="text" id="q-kw" placeholder="標題或內容"></label>' +
+    '</div></div><div id="q-results"></div>';
+  var setv = function (id, v) { if ($(id)) $(id).value = v || ''; };
+  setv('#q-stu', fl.studentId); setv('#q-tag', fl.tagId); setv('#q-status', fl.status);
+  setv('#q-from', fl.from); setv('#q-to', fl.to); setv('#q-kw', fl.keyword);
+
+  var readFilters = function () {
+    return {
+      unitId: unit.id, studentId: $('#q-stu') ? $('#q-stu').value : '', tagId: $('#q-tag').value, status: $('#q-status').value,
+      from: $('#q-from').value, to: $('#q-to').value, keyword: $('#q-kw').value,
+    };
+  };
+  var run = async function () {
+    var f = readFilters();
+    var list = await call('api_queryRecords', f);
+    var res = $('#q-results');
+    if (!res) return;
+    if (!list.length) { res.innerHTML = '<div class="card empty">沒有符合條件的紀錄。</div>'; return; }
+    res.innerHTML = '<p class="muted small">共 ' + list.length + ' 筆</p>' + list.map(function (r) {
+      return '<article class="card rec-card" data-id="' + esc(r.id) + '">' +
+        '<div class="row"><span class="chip tag" style="background:' + esc(r.tagColor) + '">' + esc(r.tagName || '未分類') + '</span>' +
+        '<strong class="rec-title">' + esc(r.title) + '</strong>' +
+        (r.status === 'followup' ? '<span class="badge followup">追蹤 ' + esc(r.followUpDate) + '</span>' : '') +
+        (r.points !== '' ? '<span class="pts ' + (r.points > 0 ? 'pos' : 'neg') + '">' + (r.points > 0 ? '+' : '') + r.points + '</span>' : '') +
+        '<span class="spacer"></span><span class="muted small">' + esc(r.date) + '</span></div>' +
+        (r.studentNames.length ? '<div class="muted small" style="margin-top:4px">' + (r.targetType === 'class' ? '全班' : esc(r.studentNames.join('、'))) + '</div>' : '') +
+        (r.content ? '<div class="rec-content">' + esc(r.content) + '</div>' : '') +
+        '<div class="row" style="margin-top:8px"><span class="spacer"></span>' +
+        '<button type="button" class="btn sm" data-act="edit">編輯</button>' +
+        '<button type="button" class="btn sm link danger" data-act="del">刪除</button></div></article>';
+    }).join('');
+    $all('.rec-card', res).forEach(function (card, i) {
+      var r = list[i];
+      $('[data-act=edit]', card).onclick = function () { go('records', { record: r }); };
+      $('[data-act=del]', card).onclick = async function () {
+        if (await confirmBox('確定刪除紀錄「' + r.title + '」？此動作無法復原。', '刪除', true)) {
+          await call('api_deleteRecord', r.id);
+          toast('已刪除');
+          run();
+        }
+      };
+    });
+  };
+  $all('#q-filters input, #q-filters select').forEach(function (x) {
+    x.addEventListener(x.id === 'q-kw' ? 'input' : 'change', debounce(run, x.id === 'q-kw' ? 350 : 0));
+  });
+  if (App.renderExportButtons) App.renderExportButtons($('#q-export'), readFilters, unit);
+  run();
+};
+
+function debounce(fn, ms) {
+  var t;
+  return function () { clearTimeout(t); t = setTimeout(fn, ms); };
+}
+
+// ---- 加扣分 ----
+App.pages.points = async function (view) {
+  var unit = needUnit(view);
+  if (!unit) return;
+  var d = await loadUnitData(unit.id);
+  var picked = null;
+  view.innerHTML =
+    '<div class="page-head"><div><h1>加扣分</h1><p>' + esc(unit.name) + '・基本分 ' + (unit.basePoints || 0) + ' 分</p></div></div>' +
+    '<div class="card"><h2>快速加扣分</h2>' +
+    '<div class="row" style="margin-bottom:8px"><button type="button" class="btn sm" id="p-all">全選</button><button type="button" class="btn sm" id="p-none">取消全選</button>' +
+    '<span class="muted small" id="p-count"></span></div>' +
+    '<div class="stu-grid" id="p-stu">' + d.students.map(function (s) {
+      return '<label class="stu-pick"><input type="checkbox" value="' + esc(s.id) + '"> ' + esc(studentOption(s)) + '</label>';
+    }).join('') + '</div>' +
+    '<div class="field" style="margin-top:14px"><span>項目</span><div class="row" role="radiogroup" aria-label="加扣分項目" id="p-items"></div></div>' +
+    '<div class="row" style="margin-top:10px">' +
+    '<label class="field" style="flex:2;min-width:160px"><span>名稱</span><input type="text" id="p-label" placeholder="例如：主動回答"></label>' +
+    '<label class="field" style="flex:1;min-width:90px"><span>分數</span><input type="number" id="p-points" step="1"></label>' +
+    '<label class="field" style="flex:1;min-width:150px"><span>日期</span><input type="date" id="p-date"></label></div>' +
+    '<p class="error-text" id="p-err"></p>' +
+    '<div class="row"><span class="spacer"></span><button type="button" class="btn primary" id="p-send">送出</button></div></div>' +
+    '<div class="card"><h2>積分排行</h2><div class="table-wrap"><table class="list" id="board"><thead><tr><th>名次</th><th>座號</th><th>姓名</th><th>總分</th><th>加扣分次數</th></tr></thead><tbody></tbody></table></div></div>';
+  $('#p-date').value = todayLocal();
+  var count = function () { $('#p-count').textContent = '已選 ' + $all('#p-stu input:checked').length + ' 人'; };
+  $('#p-stu').onchange = count; count();
+  $('#p-all').onclick = function () { $all('#p-stu input').forEach(function (x) { x.checked = true; }); count(); };
+  $('#p-none').onclick = function () { $all('#p-stu input').forEach(function (x) { x.checked = false; }); count(); };
+  d.pointItems.forEach(function (p) {
+    var b = h('<button type="button" class="chip" role="radio"></button>');
+    b.textContent = p.label + ' ' + (p.points > 0 ? '+' : '') + p.points;
+    b.onclick = function () {
+      picked = p;
+      $all('#p-items [role=radio]').forEach(function (x) { x.setAttribute('aria-checked', String(x === b)); x.setAttribute('aria-pressed', String(x === b)); });
+      $('#p-label').value = p.label;
+      $('#p-points').value = p.points;
+    };
+    $('#p-items').appendChild(b);
+  });
+  if (!d.pointItems.length) $('#p-items').innerHTML = '<span class="muted small">尚無預設項目，可直接輸入名稱與分數，或到「設定」新增。</span>';
+
+  $('#p-send').onclick = async function () {
+    var ids = $all('#p-stu input:checked').map(function (x) { return x.value; });
+    var pts = $('#p-points').value;
+    var err = $('#p-err');
+    if (!ids.length) { err.textContent = '請至少選擇一位學生'; return; }
+    if (!/^[+-]?\d+$/.test(pts) || Number(pts) === 0) { err.textContent = '請輸入不為 0 的整數分數'; return; }
+    err.textContent = '';
+    this.disabled = true;
+    try {
+      await call('api_bulkPoints', { unitId: unit.id, studentIds: ids, label: $('#p-label').value, points: Number(pts), date: $('#p-date').value });
+      toast('已登錄 ' + ids.length + ' 位學生 ' + (pts > 0 ? '+' : '') + pts + ' 分');
+      $all('#p-stu input').forEach(function (x) { x.checked = false; }); count();
+      loadBoard();
+    } finally { this.disabled = false; }
+  };
+
+  async function loadBoard() {
+    var board = await call('api_getPointsBoard', unit.id);
+    var tb = $('#board tbody');
+    if (!tb) return;
+    var rank = 0, prev = null;
+    tb.innerHTML = board.map(function (b, i) {
+      if (b.total !== prev) { rank = i + 1; prev = b.total; }
+      return '<tr><td>' + rank + '</td><td>' + b.seat + '</td><td><button type="button" class="btn link" data-sid="' + esc(b.studentId) + '">' + esc(b.name) +
+        '</button></td><td class="total">' + b.total + '</td><td>' + b.count + '</td></tr>';
+    }).join('') || '<tr><td colspan="5" class="empty">尚無學生</td></tr>';
+    $all('[data-sid]', tb).forEach(function (btn) {
+      btn.onclick = async function () {
+        var recs = (await call('api_queryRecords', { unitId: unit.id, studentId: btn.dataset.sid })).filter(function (r) { return r.points !== ''; });
+        openModal({
+          title: btn.textContent + ' 的加扣分明細',
+          body: recs.length ? '<table class="list"><thead><tr><th>日期</th><th>項目</th><th>分數</th></tr></thead><tbody>' + recs.map(function (r) {
+            return '<tr><td>' + esc(r.date) + '</td><td>' + esc(r.title) + '</td><td>' + (r.points > 0 ? '+' : '') + r.points + '</td></tr>';
+          }).join('') + '</tbody></table>' : '<p class="empty">尚無加扣分紀錄</p>',
+        });
+      };
+    });
+  }
+  loadBoard();
+};
+
+// ---- 統計 ----
+var chartLoader = null;
+function loadChartJs() {
+  if (window.Chart) return Promise.resolve(true);
+  if (!chartLoader) {
+    chartLoader = new Promise(function (resolve) {
+      var s = document.createElement('script');
+      s.src = 'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js';
+      s.onload = function () { resolve(true); };
+      s.onerror = function () { resolve(false); };
+      document.head.appendChild(s);
+      setTimeout(function () { resolve(!!window.Chart); }, 6000);
+    });
+  }
+  return chartLoader;
+}
+
+function barsHtml(rows) {
+  var max = rows.reduce(function (m, r) { return Math.max(m, r.value); }, 0) || 1;
+  return '<div class="bars">' + rows.map(function (r) {
+    return '<div class="bar-row"><span class="bar-label">' + esc(r.label) + '</span><span class="bar-track"><span class="bar-fill" style="width:' +
+      (r.value / max * 100) + '%;background:' + esc(r.color || 'var(--primary)') + '"></span></span><span class="bar-val">' + r.value + '</span></div>';
+  }).join('') + '</div>';
+}
+
+App.pages.stats = async function (view, opts) {
+  var unit = needUnit(view);
+  if (!unit) return;
+  var range = opts.range || semesterRange(todayLocal());
+  view.innerHTML =
+    '<div class="page-head"><div><h1>統計</h1><p>' + esc(unit.name) + '</p></div>' +
+    '<div class="row"><label class="field"><span>從</span><input type="date" id="s-from"></label>' +
+    '<label class="field"><span>到</span><input type="date" id="s-to"></label></div></div>' +
+    '<div id="stats-root"><div class="card empty">統計中…</div></div>';
+  $('#s-from').value = range.from; $('#s-to').value = range.to;
+  var rerun = function () { App.pages.stats(view, { range: { from: $('#s-from').value, to: $('#s-to').value } }); };
+  $('#s-from').onchange = rerun; $('#s-to').onchange = rerun;
+
+  var showPoints = role() !== 'admin';
+  var res = await Promise.all([
+    call('api_getStats', { unitId: unit.id, from: range.from, to: range.to }),
+    showPoints ? call('api_getPointsBoard', unit.id) : Promise.resolve([]),
+  ]);
+  var st = res[0], board = res[1];
+  var root = $('#stats-root');
+  if (!root) return;
+  root.innerHTML =
+    '<div class="grid stat-tiles">' +
+    '<div class="card tile"><div class="muted small">紀錄總數</div><div class="tile-num">' + st.total + '</div></div>' +
+    '<div class="card tile"><div class="muted small">追蹤中</div><div class="tile-num">' + st.followupCount + '</div></div>' +
+    '<div class="card tile"><div class="muted small">分類數</div><div class="tile-num">' + st.byTag.length + '</div></div></div>' +
+    '<div class="grid">' +
+    '<section class="card"><h2>各分類件數</h2><div class="chart-box" id="chart-tag"></div></section>' +
+    '<section class="card"><h2>每月件數</h2><div class="chart-box" id="chart-month"></div></section></div>' +
+    (role() === 'admin' ? '' :
+      '<div class="grid"><section class="card"><h2>學生紀錄次數（前 10 名）</h2>' +
+      (st.byStudent.length ? '<table class="list"><tbody>' + st.byStudent.map(function (s, i) {
+        return '<tr><td>' + (i + 1) + '</td><td>' + esc(s.name) + '</td><td>' + s.count + ' 次</td></tr>';
+      }).join('') + '</tbody></table>' : '<p class="empty">尚無資料</p>') + '</section>' +
+      '<section class="card"><h2>積分排行（前 10 名）</h2>' +
+      (board.length ? '<table class="list"><tbody>' + board.slice(0, 10).map(function (b, i) {
+        return '<tr><td>' + (i + 1) + '</td><td>' + esc(b.name) + '</td><td>' + b.total + ' 分</td></tr>';
+      }).join('') + '</tbody></table>' : '<p class="empty">尚無資料</p>') + '</section></div>');
+
+  var tagRows = st.byTag.map(function (t) { return { label: t.name, value: t.count, color: t.color }; });
+  var monthRows = st.byMonth.map(function (m) { return { label: m.month, value: m.count }; });
+  var fill = function (id, rows) { $(id).innerHTML = rows.length ? barsHtml(rows) : '<p class="empty">此期間沒有紀錄</p>'; };
+  fill('#chart-tag', tagRows);
+  fill('#chart-month', monthRows);
+  if (!tagRows.length && !monthRows.length) return;
+  if (!(await loadChartJs()) || !$('#chart-tag')) return;
+  var css = getComputedStyle(document.documentElement);
+  var txt = css.getPropertyValue('--muted').trim();
+  if (tagRows.length) {
+    $('#chart-tag').innerHTML = '<canvas aria-label="各分類件數圓餅圖" role="img"></canvas>';
+    new Chart($('#chart-tag canvas'), {
+      type: 'doughnut',
+      data: { labels: tagRows.map(function (r) { return r.label; }), datasets: [{ data: tagRows.map(function (r) { return r.value; }), backgroundColor: tagRows.map(function (r) { return r.color; }), borderWidth: 2, borderColor: css.getPropertyValue('--surface').trim() }] },
+      options: { plugins: { legend: { position: 'bottom', labels: { color: txt } } }, cutout: '55%' },
+    });
+  }
+  if (monthRows.length) {
+    $('#chart-month').innerHTML = '<canvas aria-label="每月件數長條圖" role="img"></canvas>';
+    new Chart($('#chart-month canvas'), {
+      type: 'bar',
+      data: { labels: monthRows.map(function (r) { return r.label; }), datasets: [{ data: monthRows.map(function (r) { return r.value; }), backgroundColor: css.getPropertyValue('--primary').trim(), borderRadius: 6, maxBarThickness: 36 }] },
+      options: { plugins: { legend: { display: false } }, scales: { x: { ticks: { color: txt }, grid: { display: false } }, y: { beginAtZero: true, ticks: { precision: 0, color: txt } } } },
+    });
+  }
+};
+</script>
