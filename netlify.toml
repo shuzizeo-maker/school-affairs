@@ -1,0 +1,4 @@
+# Netlify 設定：網站內容在 site/（已建置好，不需要建置指令）
+[build]
+  publish = "site"
+  command = ""

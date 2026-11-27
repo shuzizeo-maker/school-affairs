@@ -1,7 +1,7 @@
 <script>
 /* ===== 核心：後端呼叫、狀態、導覽、精靈、提示與對話框 ===== */
 var App = {
-  state: { profile: null, units: [], unitId: '', page: 'home', appVersion: '' },
+  state: { profile: null, units: [], unitId: '', page: 'home', appVersion: '', credit: '', license: '', licenseUrl: '' },
   pages: {},
 };
 var pending = 0;
@@ -120,7 +120,7 @@ function renderShell() {
     '</div>' +
     '<nav class="main-nav" aria-label="主要功能"></nav>' +
     '</div></header>' +
-    '<main class="main" id="view"></main>';
+    '<main class="main" id="view"></main>' + footerHtml();
   var nav = $('.main-nav');
   NAV_BY_ROLE[p.role].forEach(function (id) {
     var b = h('<button type="button"></button>');
@@ -179,7 +179,7 @@ function renderWizard() {
     '<p style="margin:0 0 8px;font-weight:500">你的身分</p><div class="role-grid" id="wz-roles"></div>' +
     '<p class="error-text" id="wz-err"></p>' +
     '<div class="row"><span class="spacer"></span><button class="btn primary" type="button" id="wz-go">開始使用</button></div>' +
-    '</div></div>';
+    '</div></div>' + footerHtml();
   ['homeroom', 'subject', 'admin'].forEach(function (r) {
     var b = h('<button type="button" class="role-card" aria-pressed="false"><strong>' + ROLE_INFO[r].label +
       '</strong><span>' + ROLE_INFO[r].desc + '</span></button>');
@@ -208,6 +208,12 @@ function renderWizard() {
   $('#wz-name').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('#wz-go').click(); });
 }
 
+function footerHtml() {
+  var s = App.state;
+  return '<footer class="app-footer">教師工作台 ' + esc(s.appVersion) + '｜' + esc(s.credit) +
+    '｜<a href="' + esc(s.licenseUrl) + '" target="_blank" rel="noopener license">' + esc(s.license) + '</a></footer>';
+}
+
 // ---- 啟動 ----
 async function boot() {
   try {
@@ -215,6 +221,9 @@ async function boot() {
     App.state.profile = b.profile;
     App.state.units = b.units;
     App.state.appVersion = b.appVersion;
+    App.state.credit = b.credit;
+    App.state.license = b.license;
+    App.state.licenseUrl = b.licenseUrl;
     App.state.unitId = storeGet('unitId') || '';
     if (!b.profile) renderWizard();
     else { renderShell(); go('home'); }

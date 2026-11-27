@@ -11,7 +11,8 @@ function byOrder_(a, b) { return (Number(a.order) || 0) - (Number(b.order) || 0)
 function api_bootstrap() {
   return withLock(function () {
     initSchema();
-    return { profile: getProfile_(), units: api_listUnits(false), schemaVersion: SCHEMA_VERSION, appVersion: APP_VERSION };
+    return { profile: getProfile_(), units: api_listUnits(false), schemaVersion: SCHEMA_VERSION, appVersion: APP_VERSION,
+      credit: APP_CREDIT, license: APP_LICENSE, licenseUrl: APP_LICENSE_URL };
   });
 }
 

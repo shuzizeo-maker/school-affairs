@@ -1,0 +1,1444 @@
+/**
+ * 教師工作台 v1.1.0（單檔版，由 dev/build-gas.js 產生，請勿手動修改）
+ * 原創：萬城多學與AI協作
+ * 授權：CC BY-NC-SA 4.0（姓名標示－非商業性－相同方式分享）https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh-hant
+ */
+
+// ==================== Db.gs ====================
+/**
+ * Db.gs — 通用資料存取層。
+ * 每張工作表第一列是欄位標題，之後每列一筆資料；第一欄是 id（_meta 表為 key）。
+ * 所有儲存格設為純文字格式（@），避免日期被試算表自動轉型。
+ */
+
+var TZ = 'Asia/Taipei';
+
+var SCHEMA = {
+  _meta: ['key', 'value'],
+  units: ['id', 'name', 'note', 'kind', 'basePoints', 'archived', 'createdAt'],
+  students: ['id', 'unitId', 'seat', 'name', 'note', 'archived'],
+  tags: ['id', 'unitId', 'name', 'color', 'description', 'order'],
+  templates: ['id', 'unitId', 'name', 'tagId', 'content', 'order'],
+  pointItems: ['id', 'unitId', 'label', 'points', 'order'],
+  records: ['id', 'unitId', 'date', 'targetType', 'studentIds', 'status', 'followUpDate', 'tagId',
+    'title', 'content', 'points', 'parentVisible', 'createdAt', 'updatedAt'],
+  todos: ['id', 'title', 'content', 'dueDate', 'dueTime', 'priority', 'category', 'unitId',
+    'done', 'doneAt', 'createdAt'],
+};
+
+var BOOL_COLS = { archived: 1, done: 1, parentVisible: 1 };
+var NUM_COLS = { seat: 1, basePoints: 1, order: 1, points: 1 };
+var DATETIME_COLS = { createdAt: 1, updatedAt: 1, doneAt: 1 };
+var TIME_COLS = { dueTime: 1 };
+
+function dbSpreadsheet_() {
+  return SpreadsheetApp.getActive();
+}
+
+function isDateValue_(v) {
+  return Object.prototype.toString.call(v) === '[object Date]';
+}
+
+function dbEnsureTable(name) {
+  var cols = SCHEMA[name];
+  if (!cols) throw new Error('未知的資料表：' + name);
+  var ss = dbSpreadsheet_();
+  var sheet = ss.getSheetByName(name);
+  if (!sheet) {
+    sheet = ss.insertSheet(name);
+    sheet.getRange(1, 1, sheet.getMaxRows(), cols.length).setNumberFormat('@');
+    sheet.getRange(1, 1, 1, cols.length).setValues([cols]).setFontWeight('bold');
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
+function fromCell_(col, v) {
+  if (isDateValue_(v)) {
+    var fmt = DATETIME_COLS[col] ? 'yyyy-MM-dd HH:mm' : (TIME_COLS[col] ? 'HH:mm' : 'yyyy-MM-dd');
+    return Utilities.formatDate(v, TZ, fmt);
+  }
+  if (BOOL_COLS[col]) return v === true || v === 'TRUE' || v === 'true';
+  if (NUM_COLS[col]) {
+    if (v === '' || v === null || v === undefined) return '';
+    var n = Number(v);
+    return isNaN(n) ? '' : n;
+  }
+  if (v === null || v === undefined) return '';
+  return typeof v === 'string' ? v : String(v);
+}
+
+function toCell_(col, v) {
+  if (v === undefined || v === null) return BOOL_COLS[col] ? false : '';
+  if (BOOL_COLS[col]) return v === true || v === 'TRUE' || v === 'true';
+  return v;
+}
+
+function rowToObj_(cols, line) {
+  var o = {};
+  for (var i = 0; i < cols.length; i++) o[cols[i]] = fromCell_(cols[i], line[i]);
+  return o;
+}
+
+function objToRow_(cols, obj) {
+  return cols.map(function (c) { return toCell_(c, obj[c]); });
+}
+
+/** 讀取整張表，回傳物件陣列（略過第一欄空白的列）。 */
+function dbAll(name) {
+  var cols = SCHEMA[name];
+  var sheet = dbEnsureTable(name);
+  var last = sheet.getLastRow();
+  if (last < 2) return [];
+  var values = sheet.getRange(2, 1, last - 1, cols.length).getValues();
+  var out = [];
+  for (var i = 0; i < values.length; i++) {
+    if (values[i][0] === '' || values[i][0] === null) continue;
+    out.push(rowToObj_(cols, values[i]));
+  }
+  return out;
+}
+
+/** 依標題列名稱讀取任一工作表（欄位順序可不同），回傳物件陣列。 */
+function readSheetObjects_(sheet, cols) {
+  var last = sheet.getLastRow();
+  if (last < 2) return [];
+  var width = Math.max(sheet.getLastColumn(), 1);
+  var values = sheet.getRange(1, 1, last, width).getValues();
+  var head = values[0].map(function (h) { return String(h).trim(); });
+  var idx = cols.map(function (c) { return head.indexOf(c); });
+  var out = [];
+  for (var i = 1; i < values.length; i++) {
+    var line = cols.map(function (c, j) { return idx[j] >= 0 ? values[i][idx[j]] : ''; });
+    if (line[0] === '' || line[0] === null) continue;
+    out.push(rowToObj_(cols, line));
+  }
+  return out;
+}
+
+function dbGet(name, id) {
+  var all = dbAll(name);
+  for (var i = 0; i < all.length; i++) if (all[i][SCHEMA[name][0]] === id) return all[i];
+  return null;
+}
+
+/** 確保工作表至少有 lastRow 列（新工作表預設只有 1000 列，getRange 超出會出錯）。 */
+function ensureRows_(sheet, lastRow) {
+  var max = sheet.getMaxRows();
+  if (lastRow > max) sheet.insertRowsAfter(max, Math.max(lastRow - max, 200));
+}
+
+function writeRow_(sheet, rowIndex, cols, obj) {
+  ensureRows_(sheet, rowIndex);
+  sheet.getRange(rowIndex, 1, 1, cols.length).setNumberFormat('@').setValues([objToRow_(cols, obj)]);
+}
+
+function dbInsert(name, obj) {
+  var cols = SCHEMA[name];
+  var sheet = dbEnsureTable(name);
+  var o = {};
+  for (var k in obj) o[k] = obj[k];
+  if (!o[cols[0]]) o[cols[0]] = Utilities.getUuid();
+  writeRow_(sheet, Math.max(sheet.getLastRow(), 1) + 1, cols, o);
+  return rowToObj_(cols, objToRow_(cols, o));
+}
+
+/** 一次寫入多筆（單次 setValues，較快）。 */
+function dbInsertMany(name, objs) {
+  if (!objs.length) return [];
+  var cols = SCHEMA[name];
+  var sheet = dbEnsureTable(name);
+  var rows = objs.map(function (obj) {
+    var o = {};
+    for (var k in obj) o[k] = obj[k];
+    if (!o[cols[0]]) o[cols[0]] = Utilities.getUuid();
+    return objToRow_(cols, o);
+  });
+  var start = Math.max(sheet.getLastRow(), 1) + 1;
+  ensureRows_(sheet, start + rows.length - 1);
+  sheet.getRange(start, 1, rows.length, cols.length).setNumberFormat('@').setValues(rows);
+  return rows.map(function (r) { return rowToObj_(cols, r); });
+}
+
+function findRowIndex_(sheet, id) {
+  var last = sheet.getLastRow();
+  if (last < 2) return -1;
+  var ids = sheet.getRange(2, 1, last - 1, 1).getValues();
+  for (var i = 0; i < ids.length; i++) if (String(ids[i][0]) === String(id)) return i + 2;
+  return -1;
+}
+
+function dbUpdate(name, id, patch) {
+  var cols = SCHEMA[name];
+  var sheet = dbEnsureTable(name);
+  var r = findRowIndex_(sheet, id);
+  if (r < 0) throw new Error('找不到資料（' + name + '）');
+  var cur = rowToObj_(cols, sheet.getRange(r, 1, 1, cols.length).getValues()[0]);
+  for (var k in patch) if (k !== cols[0] && cols.indexOf(k) >= 0) cur[k] = patch[k];
+  writeRow_(sheet, r, cols, cur);
+  return rowToObj_(cols, objToRow_(cols, cur));
+}
+
+function dbDelete(name, id) {
+  var sheet = dbEnsureTable(name);
+  var r = findRowIndex_(sheet, id);
+  if (r < 0) throw new Error('找不到資料（' + name + '）');
+  sheet.deleteRow(r);
+  return true;
+}
+
+/** 以 rows 取代整張表的資料（保留標題列）。 */
+function dbReplaceAll(name, rows) {
+  var cols = SCHEMA[name];
+  var sheet = dbEnsureTable(name);
+  var last = sheet.getLastRow();
+  if (last >= 2) sheet.getRange(2, 1, last - 1, cols.length).clearContent();
+  if (rows.length) {
+    ensureRows_(sheet, rows.length + 1);
+    sheet.getRange(2, 1, rows.length, cols.length).setNumberFormat('@')
+      .setValues(rows.map(function (o) { return objToRow_(cols, o); }));
+  }
+}
+
+function withLock(fn) {
+  var lock = LockService.getDocumentLock();
+  lock.waitLock(10000);
+  try {
+    return fn();
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+
+// ==================== Logic.gs ====================
+/**
+ * Logic.gs — 純邏輯（不碰試算表），可在 Node 中直接測試。
+ */
+
+var PRIORITY_RANK = { urgent: 0, important: 1, followup: 1.5, normal: 2 };
+var PRIORITY_LABEL = { urgent: '急件', important: '重要', normal: '普通' };
+
+function todayTaipei() {
+  return Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd');
+}
+
+function nowTaipei() {
+  return Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd HH:mm');
+}
+
+/** 日期字串加減天數（以 UTC 計算，不受時區影響）。 */
+function addDays(dateStr, n) {
+  var p = dateStr.split('-');
+  var d = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2] + n));
+  return d.getUTCFullYear() + '-' + ('0' + (d.getUTCMonth() + 1)).slice(-2) + '-' + ('0' + d.getUTCDate()).slice(-2);
+}
+
+function splitIds(s) {
+  if (!s) return [];
+  return String(s).split(',').map(function (x) { return x.trim(); }).filter(function (x) { return x; });
+}
+
+function indexById_(arr) {
+  var m = {};
+  (arr || []).forEach(function (x) { m[x.id] = x; });
+  return m;
+}
+
+function compareItems_(a, b) {
+  var ra = a.kind === 'followup' ? PRIORITY_RANK.followup : PRIORITY_RANK[a.priority || 'normal'];
+  var rb = b.kind === 'followup' ? PRIORITY_RANK.followup : PRIORITY_RANK[b.priority || 'normal'];
+  if (ra !== rb) return ra - rb;
+  if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+  var ta = a.time || '99:99', tb = b.time || '99:99';
+  if (ta !== tb) return ta < tb ? -1 : 1;
+  return 0;
+}
+
+/**
+ * 組合首頁提醒：未完成記事 + 追蹤中的事務紀錄。
+ * 回傳 {today, overdue, todayItems, upcoming:[{date, items}], counts}
+ */
+function buildReminders(o) {
+  var today = o.today;
+  var horizon = addDays(today, 7);
+  var unitMap = indexById_(o.units), stuMap = indexById_(o.students);
+  var items = [];
+
+  (o.todos || []).forEach(function (t) {
+    if (t.done || !t.dueDate) return;
+    items.push({
+      kind: 'todo', id: t.id, title: t.title, content: t.content || '', date: t.dueDate, time: t.dueTime || '',
+      priority: t.priority || 'normal', category: t.category || '', unitId: t.unitId || '',
+      unitName: t.unitId && unitMap[t.unitId] ? unitMap[t.unitId].name : '', studentNames: [],
+    });
+  });
+  (o.records || []).forEach(function (r) {
+    if (r.status !== 'followup' || !r.followUpDate) return;
+    items.push({
+      kind: 'followup', id: r.id, title: r.title, content: '', date: r.followUpDate, time: '',
+      priority: null, category: '', unitId: r.unitId,
+      unitName: unitMap[r.unitId] ? unitMap[r.unitId].name : '',
+      studentNames: splitIds(r.studentIds).map(function (id) { return stuMap[id] ? stuMap[id].name : '（已刪除學生）'; }),
+    });
+  });
+
+  var overdue = [], todayItems = [], later = [];
+  items.forEach(function (it) {
+    if (it.date < today) overdue.push(it);
+    else if (it.date === today) todayItems.push(it);
+    else if (it.date <= horizon) later.push(it);
+  });
+  overdue.sort(compareItems_);
+  todayItems.sort(compareItems_);
+
+  var groups = {};
+  later.forEach(function (it) { (groups[it.date] = groups[it.date] || []).push(it); });
+  var upcoming = Object.keys(groups).sort().map(function (d) {
+    return { date: d, items: groups[d].sort(compareItems_) };
+  });
+
+  return {
+    today: today,
+    overdue: overdue,
+    todayItems: todayItems,
+    upcoming: upcoming,
+    counts: {
+      overdue: overdue.length,
+      today: todayItems.length,
+      todayUrgent: todayItems.filter(function (i) { return i.priority === 'urgent'; }).length,
+      upcoming: later.length,
+    },
+  };
+}
+
+/** 加扣分排行：基本分 + 各紀錄分數（多人紀錄各計一次），排除封存學生。 */
+function calcPoints(o) {
+  var base = Number(o.basePoints) || 0;
+  var acc = {};
+  (o.students || []).forEach(function (s) {
+    if (!s.archived) acc[s.id] = { studentId: s.id, seat: s.seat, name: s.name, total: base, count: 0 };
+  });
+  (o.records || []).forEach(function (r) {
+    if (r.points === '' || r.points === null || r.points === undefined) return;
+    var p = Number(r.points);
+    if (isNaN(p)) return;
+    splitIds(r.studentIds).forEach(function (id) {
+      if (acc[id]) { acc[id].total += p; acc[id].count += 1; }
+    });
+  });
+  return Object.keys(acc).map(function (k) { return acc[k]; }).sort(function (a, b) {
+    return b.total - a.total || (Number(a.seat) || 0) - (Number(b.seat) || 0);
+  });
+}
+
+function inRange_(d, from, to) {
+  return (!from || d >= from) && (!to || d <= to);
+}
+
+/** 統計：分類、月份、學生排行、追蹤中件數。 */
+function buildStats(o) {
+  var tagMap = indexById_(o.tags), stuMap = indexById_(o.students);
+  var recs = (o.records || []).filter(function (r) { return inRange_(r.date, o.from, o.to); });
+  var byTag = {}, byMonth = {}, byStudent = {}, followup = 0;
+  recs.forEach(function (r) {
+    byTag[r.tagId] = (byTag[r.tagId] || 0) + 1;
+    var m = String(r.date).slice(0, 7);
+    byMonth[m] = (byMonth[m] || 0) + 1;
+    splitIds(r.studentIds).forEach(function (id) { byStudent[id] = (byStudent[id] || 0) + 1; });
+    if (r.status === 'followup') followup++;
+  });
+  return {
+    byTag: Object.keys(byTag).map(function (id) {
+      var t = tagMap[id];
+      return { tagId: id, name: t ? t.name : '（未分類）', color: t ? t.color : '#94A3B8', count: byTag[id] };
+    }).sort(function (a, b) { return b.count - a.count; }),
+    byMonth: Object.keys(byMonth).sort().map(function (m) { return { month: m, count: byMonth[m] }; }),
+    byStudent: Object.keys(byStudent).map(function (id) {
+      var s = stuMap[id];
+      return { studentId: id, name: s ? s.name : '（已刪除學生）', seat: s ? s.seat : 0, count: byStudent[id] };
+    }).sort(function (a, b) { return b.count - a.count || (Number(a.seat) || 0) - (Number(b.seat) || 0); }).slice(0, 10),
+    followupCount: followup,
+    total: recs.length,
+  };
+}
+
+/** 解析 CSV 文字為二維陣列（RFC4180），並記錄每列起始行號。 */
+function parseCsvRecords_(text) {
+  var out = [], row = [], field = '', inQ = false, line = 1, rowLine = 1, i = 0, c;
+  text = String(text || '').replace(/^﻿/, '');
+  function endRow() { row.push(field); out.push({ line: rowLine, cells: row }); row = []; field = ''; }
+  for (; i < text.length; i++) {
+    c = text[i];
+    if (inQ) {
+      if (c === '"') {
+        if (text[i + 1] === '"') { field += '"'; i++; } else inQ = false;
+      } else {
+        if (c === '\n') line++;
+        field += c;
+      }
+    } else if (c === '"') {
+      inQ = true;
+    } else if (c === ',') {
+      row.push(field); field = '';
+    } else if (c === '\r' || c === '\n') {
+      if (c === '\r' && text[i + 1] === '\n') i++;
+      endRow(); line++; rowLine = line;
+    } else {
+      field += c;
+    }
+  }
+  if (field !== '' || row.length) endRow();
+  return out;
+}
+
+/** 解析學生名冊 CSV：座號,姓名,備註。回傳 {rows, errors:[{line,msg}]}。 */
+function parseRosterCsv(text) {
+  var recs = parseCsvRecords_(text).filter(function (r) {
+    return r.cells.some(function (c) { return String(c).trim() !== ''; });
+  });
+  if (recs.length && String(recs[0].cells[0]).indexOf('座號') >= 0) recs.shift();
+  var rows = [], errors = [], seen = {};
+  recs.forEach(function (r) {
+    var seatStr = String(r.cells[0] || '').trim();
+    var name = String(r.cells[1] || '').trim();
+    var note = String(r.cells[2] || '').trim();
+    if (!/^\d+$/.test(seatStr) || Number(seatStr) < 1) {
+      errors.push({ line: r.line, msg: '座號必須是正整數（目前是「' + seatStr + '」）' });
+      return;
+    }
+    var seat = Number(seatStr);
+    if (!name) { errors.push({ line: r.line, msg: '姓名不可空白' }); return; }
+    if (seen[seat]) { errors.push({ line: r.line, msg: '座號重複（與第 ' + seen[seat] + ' 行相同）' }); return; }
+    seen[seat] = r.line;
+    rows.push({ seat: seat, name: name, note: note });
+  });
+  if (!rows.length && !errors.length) errors.push({ line: 0, msg: '檔案中沒有任何學生資料' });
+  return { rows: rows, errors: errors };
+}
+
+if (typeof module !== 'undefined') {
+  module.exports = { PRIORITY_RANK: PRIORITY_RANK, addDays: addDays, splitIds: splitIds, buildReminders: buildReminders, calcPoints: calcPoints, buildStats: buildStats, parseRosterCsv: parseRosterCsv };
+}
+
+
+// ==================== Setup.gs ====================
+/**
+ * Setup.gs — 初始化、身分預設值、個人資料、班級（單位）管理的內部函式。
+ */
+
+var SCHEMA_VERSION = 1;
+var APP_VERSION = 'v1.1.0';
+var APP_CREDIT = '原創：萬城多學與AI協作';
+var APP_LICENSE = 'CC BY-NC-SA 4.0';
+var APP_LICENSE_URL = 'https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh-hant';
+var ROLES = ['homeroom', 'subject', 'admin'];
+var ROLE_LABEL = { homeroom: '導師', subject: '科任', admin: '行政' };
+
+var CLASS_POINT_ITEMS = [
+  { label: '常規違規', points: -1 },
+  { label: '作業遲交', points: -1 },
+  { label: '上課態度不佳', points: -2 },
+  { label: '主動回答', points: 1 },
+  { label: '熱心服務', points: 2 },
+];
+
+var ROLE_PRESETS = {
+  homeroom: {
+    tags: [
+      { name: '學習狀況', color: '#F59E0B', description: '作業缺交、課業落後、課堂參與、考試輔導' },
+      { name: '優良表現', color: '#8B5CF6', description: '熱心服務、幹部盡責、競賽獲獎、品德優良' },
+      { name: '扣分行為', color: '#DC2626', description: '常規違規、遲到、秩序不佳' },
+      { name: '偶發事件', color: '#EC4899', description: '意外受傷、身體不適、同儕衝突與突發狀況' },
+      { name: '親師溝通', color: '#0EA5E9', description: '電話、聯絡簿、面談等與家長的溝通' },
+      { name: '班級行政', color: '#16A34A', description: '收費、調查表、班級活動與行政事項' },
+    ],
+    templates: [
+      { name: '親師電話訪問紀錄', tagName: '親師溝通', content: '【聯繫對象與方式】\n【聯繫原因】\n【家長回饋】\n【後續約定】' },
+      { name: '作業缺交與學習輔導', tagName: '學習狀況', content: '【缺交科目與範圍】\n【學生陳述原因】\n【補交約定時限】\n【後續追蹤】' },
+      { name: '常規違規與生活輔導', tagName: '扣分行為', content: '【違規情事】\n【輔導晤談重點】\n【學生反省與改善承諾】\n【通知家長與後續觀察】' },
+      { name: '同儕衝突與偶發事件', tagName: '偶發事件', content: '【發生時間地點】\n【事件經過】\n【當事人說法】\n【處理方式】\n【通知家長／學務處】' },
+    ],
+    pointItems: CLASS_POINT_ITEMS,
+  },
+  subject: {
+    tags: [
+      { name: '課堂表現', color: '#16A34A', description: '上課參與、發表、秩序' },
+      { name: '作業繳交', color: '#3B82F6', description: '作業缺交、遲交、補交' },
+      { name: '學習狀況', color: '#F59E0B', description: '學習落後、考試輔導、補救教學' },
+      { name: '課程進度', color: '#0D9488', description: '各班教學進度與內容' },
+      { name: '扣分行為', color: '#DC2626', description: '課堂違規、干擾上課' },
+    ],
+    templates: [
+      { name: '作業缺交與學習輔導', tagName: '作業繳交', content: '【缺交作業與範圍】\n【學生陳述原因】\n【補交約定時限】\n【是否通知導師】' },
+      { name: '課堂表現', tagName: '課堂表現', content: '【課堂情形】\n【處理方式】\n【學生回應】\n【後續觀察】' },
+      { name: '課程教學內容', tagName: '課程進度', content: '【章節進度】\n【教學內容】\n【教學目標】\n【下次課程準備】' },
+    ],
+    pointItems: CLASS_POINT_ITEMS,
+  },
+  admin: {
+    tags: [
+      { name: '公文處理', color: '#2563EB', description: '收發文、簽辦、陳核' },
+      { name: '會議', color: '#7C3AED', description: '會議籌備、紀錄、決議追蹤' },
+      { name: '活動籌辦', color: '#EA580C', description: '校內外活動規劃與執行' },
+      { name: '採購核銷', color: '#059669', description: '請購、驗收、核銷' },
+      { name: '協調聯繫', color: '#DB2777', description: '跨處室、家長、廠商、上級機關聯繫' },
+    ],
+    templates: [
+      { name: '會議紀錄', tagName: '會議', content: '【會議名稱與時間】\n【出席人員】\n【討論事項】\n【決議】\n【待辦與負責人】' },
+      { name: '活動檢核', tagName: '活動籌辦', content: '【活動名稱與日期】\n【已完成項目】\n【尚待處理】\n【協辦人員】' },
+      { name: '公文追蹤', tagName: '公文處理', content: '【文號與主旨】\n【來文單位】\n【辦理期限】\n【辦理情形】' },
+    ],
+    pointItems: [],
+  },
+};
+
+// ---- _meta ----
+function metaAll_() {
+  var m = {};
+  dbAll('_meta').forEach(function (r) { m[r.key] = r.value; });
+  return m;
+}
+
+function metaSet_(key, value) {
+  if (dbGet('_meta', key)) dbUpdate('_meta', key, { value: value });
+  else dbInsert('_meta', { key: key, value: value });
+}
+
+function getProfile_() {
+  var m = metaAll_();
+  if (!m.role) return null;
+  return { displayName: m.displayName || '', school: m.school || '', role: m.role };
+}
+
+function currentRole_() {
+  var p = getProfile_();
+  return p ? p.role : 'homeroom';
+}
+
+/** 建立所有工作表並寫入版本（可重複執行）。 */
+function initSchema() {
+  Object.keys(SCHEMA).forEach(dbEnsureTable);
+  var m = metaAll_();
+  if (!m.schemaVersion) metaSet_('schemaVersion', String(SCHEMA_VERSION));
+  if (!m.createdAt) metaSet_('createdAt', nowTaipei());
+  if (typeof ensureGuideSheet === 'function') ensureGuideSheet();
+}
+
+// ---- 單位（班級） ----
+function applyPresets(unitId, role) {
+  var preset = ROLE_PRESETS[role] || ROLE_PRESETS.homeroom;
+  var tagIdByName = {};
+  preset.tags.forEach(function (t, i) {
+    var row = dbInsert('tags', { unitId: unitId, name: t.name, color: t.color, description: t.description, order: i + 1 });
+    tagIdByName[t.name] = row.id;
+  });
+  preset.templates.forEach(function (t, i) {
+    dbInsert('templates', { unitId: unitId, name: t.name, tagId: tagIdByName[t.tagName] || '', content: t.content, order: i + 1 });
+  });
+  preset.pointItems.forEach(function (p, i) {
+    dbInsert('pointItems', { unitId: unitId, label: p.label, points: p.points, order: i + 1 });
+  });
+}
+
+function createUnit_(name, note, kind, role) {
+  var unit = dbInsert('units', {
+    name: name, note: note || '', kind: kind, basePoints: 0, archived: false, createdAt: nowTaipei(),
+  });
+  applyPresets(unit.id, role);
+  return unit;
+}
+
+function ensureAdminUnit_() {
+  var exists = dbAll('units').some(function (u) { return u.kind === 'admin'; });
+  if (!exists) createUnit_('業務', '行政業務日誌', 'admin', 'admin');
+}
+
+function requireUnit_(id) {
+  var u = dbGet('units', id);
+  if (!u) throw new Error('找不到這個班級');
+  return u;
+}
+
+function deleteUnitCascade_(id) {
+  ['students', 'tags', 'templates', 'pointItems', 'records'].forEach(function (t) {
+    var rows = dbAll(t);
+    var kept = rows.filter(function (r) { return r.unitId !== id; });
+    if (kept.length !== rows.length) dbReplaceAll(t, kept);
+  });
+  var todos = dbAll('todos');
+  if (todos.some(function (t) { return t.unitId === id; })) {
+    dbReplaceAll('todos', todos.map(function (t) {
+      if (t.unitId === id) t.unitId = '';
+      return t;
+    }));
+  }
+  dbDelete('units', id);
+}
+
+// ---- 試算表選單 ----
+function onOpen() {
+  SpreadsheetApp.getUi().createMenu('教師工作台')
+    .addItem('開啟說明', 'showGuide')
+    .addToUi();
+}
+
+function showGuide() {
+  var ss = SpreadsheetApp.getActive();
+  var s = ss.getSheetByName('使用說明');
+  if (s) ss.setActiveSheet(s);
+}
+
+// ---- 使用說明工作表 ----
+var GUIDE_LINES = [
+  '教師工作台 ' + APP_VERSION,
+  APP_CREDIT + '｜授權：' + APP_LICENSE + '（姓名標示－非商業性－相同方式分享）',
+  APP_LICENSE_URL,
+  '',
+  '【第一次安裝】',
+  '1. 上方選單「擴充功能」→「Apps Script」。',
+  '2. 右上角「部署」→「新增部署作業」→ 類型選「網頁應用程式」。',
+  '3. 「執行身分」選「我」，「誰可以存取」選「只有我自己」，按「部署」。',
+  '4. 依畫面完成授權（若出現「Google 尚未驗證這個應用程式」，按「進階」→「前往」）。',
+  '5. 複製網頁應用程式網址並加入書籤，之後從書籤開啟即可。',
+  '',
+  '【資料與個資】',
+  '• 所有資料都存在這份試算表（你自己的 Google 雲端硬碟），請勿任意共用。',
+  '• 請不要手動修改各工作表的第一列欄位名稱；如有異常，可在系統「設定 → 資料健康檢查」修復。',
+  '',
+  '【更新到新版】',
+  '複製新版範本後，在新版系統「設定 → 從舊版匯入」貼上這份試算表的網址即可搬移資料。',
+];
+
+function ensureGuideSheet() {
+  var ss = SpreadsheetApp.getActive();
+  var s = ss.getSheetByName('使用說明');
+  if (!s) s = ss.insertSheet('使用說明');
+  s.getRange(1, 1, GUIDE_LINES.length, 1).setValues(GUIDE_LINES.map(function (l) { return [l]; }));
+  s.setColumnWidth(1, 720);
+  return s;
+}
+
+// ---- 資料健康檢查 ----
+function healthCheck_(fix) {
+  var ss = SpreadsheetApp.getActive();
+  var issues = [];
+  var present = {};
+  Object.keys(SCHEMA).forEach(function (name) {
+    var cols = SCHEMA[name];
+    var sheet = ss.getSheetByName(name);
+    if (!sheet) {
+      if (fix) dbEnsureTable(name);
+      issues.push({ table: name, problem: '缺少工作表', fixed: !!fix });
+      if (fix) present[name] = true;
+      return;
+    }
+    var width = Math.max(sheet.getLastColumn(), cols.length);
+    var head = sheet.getRange(1, 1, 1, width).getValues()[0].map(function (h) { return String(h).trim(); });
+    var nonEmpty = head.filter(function (h) { return h !== ''; }).length;
+    var same = cols.every(function (c, i) { return head[i] === c; }) && nonEmpty === cols.length;
+    if (!same) {
+      if (nonEmpty === cols.length) {
+        if (fix) sheet.getRange(1, 1, 1, cols.length).setNumberFormat('@').setValues([cols]);
+        issues.push({ table: name, problem: '欄位標題不符', fixed: !!fix });
+        if (fix) present[name] = true;
+      } else {
+        issues.push({ table: name, problem: '欄位數量不符（應為 ' + cols.length + ' 欄），需手動處理', fixed: false });
+      }
+      return;
+    }
+    present[name] = true;
+  });
+
+  if (present._meta && !metaAll_().schemaVersion) {
+    if (fix) metaSet_('schemaVersion', String(SCHEMA_VERSION));
+    issues.push({ table: '_meta', problem: '缺少版本資訊', fixed: !!fix });
+  }
+
+  // 孤兒資料（只回報，不修改）
+  var unitIds = {}, studentIds = {};
+  if (present.units) dbAll('units').forEach(function (u) { unitIds[u.id] = 1; });
+  if (present.students) dbAll('students').forEach(function (s) { studentIds[s.id] = 1; });
+  if (present.units) {
+    ['students', 'tags', 'templates', 'pointItems', 'records'].forEach(function (t) {
+      if (!present[t]) return;
+      var n = dbAll(t).filter(function (r) { return !unitIds[r.unitId]; }).length;
+      if (n) issues.push({ table: t, problem: n + ' 筆資料的班級不存在', fixed: false });
+    });
+  }
+  if (present.records && present.students) {
+    var n2 = dbAll('records').filter(function (r) {
+      return splitIds(r.studentIds).some(function (id) { return !studentIds[id]; });
+    }).length;
+    if (n2) issues.push({ table: 'records', problem: n2 + ' 筆紀錄包含不存在的學生', fixed: false });
+  }
+  return { ok: issues.every(function (i) { return i.fixed; }), issues: issues };
+}
+
+// ---- 備份與舊版匯入 ----
+function backupName_() {
+  return '教師工作台備份_' + Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyyMMdd-HHmm');
+}
+
+function backup_() {
+  var name = backupName_();
+  var copy = SpreadsheetApp.getActive().copy(name);
+  return { url: copy.getUrl(), name: name };
+}
+
+function importFrom_(url) {
+  url = String(url || '').trim();
+  if (!url) throw new Error('請貼上舊版試算表的網址');
+  var me = SpreadsheetApp.getActive();
+  if (url.indexOf(me.getId()) >= 0) throw new Error('這是目前這份試算表，請貼上舊版的網址');
+  var src;
+  try {
+    src = SpreadsheetApp.openByUrl(url);
+  } catch (e) {
+    throw new Error('找不到這份試算表，或你沒有開啟權限');
+  }
+  var metaSheet = src.getSheetByName('_meta');
+  if (!metaSheet) throw new Error('這不是教師工作台的試算表（缺少 _meta 工作表）');
+  var meta = {};
+  readSheetObjects_(metaSheet, SCHEMA._meta).forEach(function (r) { meta[r.key] = r.value; });
+  if (String(meta.schemaVersion) !== String(SCHEMA_VERSION)) {
+    throw new Error('不支援的資料版本：' + (meta.schemaVersion || '未知') + '（目前支援 ' + SCHEMA_VERSION + '）');
+  }
+  var b = backup_();
+  var imported = {}, skipped = [];
+  Object.keys(SCHEMA).forEach(function (name) {
+    if (name === '_meta') return;
+    var sheet = src.getSheetByName(name);
+    if (!sheet) { skipped.push(name); return; }
+    var rows = readSheetObjects_(sheet, SCHEMA[name]);
+    dbReplaceAll(name, rows);
+    imported[name] = rows.length;
+  });
+  ['role', 'displayName', 'school'].forEach(function (k) {
+    if (meta[k] !== undefined && meta[k] !== '') metaSet_(k, meta[k]);
+  });
+  return { backupName: b.name, backupUrl: b.url, imported: imported, skipped: skipped };
+}
+
+
+// ==================== Export.gs ====================
+/**
+ * Export.gs — 產生事務紀錄報表與親師溝通紀錄單，匯出為 PDF 或 Word。
+ */
+
+var EXPORT_FOLDER = '教師工作台匯出';
+
+function periodText_(from, to) {
+  if (!from && !to) return '全部';
+  return (from || '最早') + ' ~ ' + (to || '最新');
+}
+
+function statusText_(r) {
+  return r.status === 'followup' ? '追蹤中（' + r.followUpDate + '）' : '已結案';
+}
+
+function commonHeader_(profile, unit, student, from, to) {
+  var lines = [];
+  if (profile && profile.school) lines.push('學校：' + profile.school);
+  lines.push('班級：' + unit.name);
+  lines.push(student ? '學生：' + student.seat + ' 號 ' + student.name : '對象：全班');
+  lines.push('期間：' + periodText_(from, to));
+  return lines;
+}
+
+function inPeriod_(r, from, to) {
+  return (!from || r.date >= from) && (!to || r.date <= to);
+}
+
+function byDateAsc_(a, b) {
+  return a.date < b.date ? -1 : a.date > b.date ? 1 : (a.createdAt < b.createdAt ? -1 : 1);
+}
+
+/** 事務紀錄報表的版面資料（records 需已附 tagName、studentNames）。 */
+function buildRecordReportModel(o) {
+  var recs = o.records.filter(function (r) { return inPeriod_(r, o.from, o.to); }).slice().sort(byDateAsc_);
+  var header = commonHeader_(o.profile, o.unit, o.student, o.from, o.to);
+  header.push('製表：' + ((o.profile && o.profile.displayName) || '') + '　製表日期：' + todayTaipei());
+  var first = o.profile && o.profile.role === 'subject' ? '任課教師' : '導師';
+  return {
+    title: o.student ? '學生事務紀錄' : '班級事務紀錄',
+    headerLines: header,
+    columns: ['日期', '分類', '標題', '處理過程', '狀態'],
+    rows: recs.map(function (r) {
+      var title = o.student || !r.studentNames.length ? r.title : '【' + r.studentNames.join('、') + '】' + r.title;
+      var content = r.content || '';
+      if (r.points !== '' && r.points !== null && r.points !== undefined) {
+        content += (content ? '\n' : '') + '（加扣分 ' + (r.points > 0 ? '+' : '') + r.points + '）';
+      }
+      return [r.date, r.tagName || '', title, content, statusText_(r)];
+    }),
+    signatures: [first, '輔導老師', '家長'],
+  };
+}
+
+/** 親師溝通紀錄單：只含勾選「列入親師溝通」且包含該生的紀錄，不揭露其他學生姓名。 */
+function buildParentSheetModel(o) {
+  var sid = o.student.id;
+  var recs = o.records.filter(function (r) {
+    return r.parentVisible && splitIds(r.studentIds).indexOf(sid) >= 0 && inPeriod_(r, o.from, o.to);
+  }).slice().sort(byDateAsc_);
+  return {
+    title: '親師溝通紀錄單',
+    headerLines: commonHeader_(o.profile, o.unit, o.student, o.from, o.to),
+    columns: ['日期', '分類', '事項', '說明'],
+    rows: recs.map(function (r) {
+      var multi = splitIds(r.studentIds).length > 1;
+      return [r.date, r.tagName || '', r.title + (multi ? '（含其他同學）' : ''), r.content || ''];
+    }),
+    pointsSummary: '目前累計 ' + o.points + ' 分',
+    teacherNote: o.teacherNote || '',
+    signatures: ['導師', '家長'],
+  };
+}
+
+function exportFolder_() {
+  var it = DriveApp.getFoldersByName(EXPORT_FOLDER);
+  return it.hasNext() ? it.next() : DriveApp.createFolder(EXPORT_FOLDER);
+}
+
+function safeFileName_(s) {
+  return String(s).replace(/[\\\/:*?"<>|]/g, '-');
+}
+
+/** 依版面資料建立 Google 文件，轉成 PDF 或 docx 放進匯出資料夾，並刪除暫存文件。 */
+function renderModelToFile(model, baseName, format) {
+  var doc = DocumentApp.create(baseName);
+  var body = doc.getBody();
+  body.appendParagraph(model.title)
+    .setHeading(DocumentApp.ParagraphHeading.HEADING1)
+    .setAlignment(DocumentApp.HorizontalAlignment.CENTER);
+  model.headerLines.forEach(function (l) { body.appendParagraph(l); });
+  if (model.rows.length) {
+    var table = body.appendTable([model.columns].concat(model.rows));
+    table.getRow(0).editAsText().setBold(true);
+  } else {
+    body.appendParagraph('（此期間沒有紀錄）');
+  }
+  if (model.pointsSummary) body.appendParagraph(model.pointsSummary);
+  if (model.teacherNote !== undefined) {
+    body.appendParagraph('導師的話').setHeading(DocumentApp.ParagraphHeading.HEADING2);
+    body.appendParagraph(model.teacherNote || '');
+  }
+  body.appendParagraph('');
+  body.appendTable([
+    model.signatures.map(function (s) { return s + '簽章'; }),
+    model.signatures.map(function () { return '\n\n'; }),
+  ]);
+  doc.saveAndClose();
+
+  var name = safeFileName_(baseName) + '.' + (format === 'docx' ? 'docx' : 'pdf');
+  var docFile = DriveApp.getFileById(doc.getId());
+  var blob;
+  if (format === 'docx') {
+    var resp = UrlFetchApp.fetch('https://docs.google.com/document/d/' + doc.getId() + '/export?format=docx', {
+      headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() },
+      muteHttpExceptions: true,
+    });
+    if (resp.getResponseCode() !== 200) throw new Error('Word 匯出失敗，請改用 PDF 或稍後再試');
+    blob = resp.getBlob();
+  } else {
+    blob = docFile.getAs(MimeType.PDF);
+  }
+  blob.setName(name);
+  var out = exportFolder_().createFile(blob);
+  docFile.setTrashed(true);
+  return { url: out.getUrl(), name: out.getName() };
+}
+
+function exportContext_(o) {
+  var unit = requireUnit_(o.unitId);
+  var student = null;
+  if (o.studentId) {
+    student = dbGet('students', o.studentId);
+    if (!student || student.unitId !== unit.id) throw new Error('找不到這位學生');
+  }
+  return { unit: unit, student: student, profile: getProfile_() };
+}
+
+function api_exportRecords(o) {
+  var c = exportContext_(o);
+  var records = api_queryRecords({ unitId: c.unit.id, studentId: o.studentId || '', from: o.from, to: o.to });
+  if (!records.length) throw new Error('這個範圍內沒有任何紀錄可以匯出');
+  var model = buildRecordReportModel({ profile: c.profile, unit: c.unit, student: c.student, records: records, from: o.from, to: o.to });
+  var base = c.unit.name + '_' + (c.student ? c.student.name : '全班') + '_' +
+    (o.from || o.to ? (o.from || '') + '~' + (o.to || '') : '全部');
+  return renderModelToFile(model, base, o.format);
+}
+
+function api_exportParentSheet(o) {
+  var c = exportContext_(o);
+  if (!c.student) throw new Error('請選擇學生');
+  var records = api_queryRecords({ unitId: c.unit.id, studentId: c.student.id, from: o.from, to: o.to });
+  var board = api_getPointsBoard(c.unit.id).filter(function (b) { return b.studentId === c.student.id; })[0];
+  var model = buildParentSheetModel({
+    profile: c.profile, unit: c.unit, student: c.student, records: records,
+    points: board ? board.total : 0, from: o.from, to: o.to, teacherNote: o.teacherNote,
+  });
+  if (!model.rows.length) throw new Error('這段期間沒有勾選「列入親師溝通」的紀錄');
+  var base = c.unit.name + '_' + c.student.name + '_親師溝通紀錄單_' +
+    (o.from || o.to ? (o.from || '') + '~' + (o.to || '') : '全部');
+  return renderModelToFile(model, base, o.format);
+}
+
+/** 親師溝通預覽（不產生檔案）。 */
+function api_previewParentSheet(o) {
+  var c = exportContext_(o);
+  if (!c.student) throw new Error('請選擇學生');
+  var records = api_queryRecords({ unitId: c.unit.id, studentId: c.student.id, from: o.from, to: o.to });
+  var board = api_getPointsBoard(c.unit.id).filter(function (b) { return b.studentId === c.student.id; })[0];
+  return buildParentSheetModel({
+    profile: c.profile, unit: c.unit, student: c.student, records: records,
+    points: board ? board.total : 0, from: o.from, to: o.to, teacherNote: o.teacherNote,
+  });
+}
+
+
+// ==================== Code.gs ====================
+/**
+ * Code.gs — 前端透過 google.script.run 呼叫的 api_* 函式。
+ * 所有寫入都包在 withLock 中；錯誤以中文訊息 throw。
+ */
+
+function str_(v) { return v === undefined || v === null ? '' : String(v).trim(); }
+
+function byOrder_(a, b) { return (Number(a.order) || 0) - (Number(b.order) || 0); }
+
+// ---- 啟動與個人資料 ----
+function api_bootstrap() {
+  return withLock(function () {
+    initSchema();
+    return { profile: getProfile_(), units: api_listUnits(false), schemaVersion: SCHEMA_VERSION, appVersion: APP_VERSION,
+      credit: APP_CREDIT, license: APP_LICENSE, licenseUrl: APP_LICENSE_URL };
+  });
+}
+
+function validateRole_(role) {
+  if (ROLES.indexOf(role) < 0) throw new Error('請選擇身分：導師、科任或行政');
+}
+
+function api_setupProfile(p) {
+  validateRole_(p.role);
+  var name = str_(p.displayName);
+  if (!name) throw new Error('請輸入顯示名稱');
+  return withLock(function () {
+    initSchema();
+    metaSet_('displayName', name);
+    metaSet_('school', str_(p.school));
+    metaSet_('role', p.role);
+    if (p.role === 'admin') ensureAdminUnit_();
+    return getProfile_();
+  });
+}
+
+function api_updateProfile(patch) {
+  if (patch.role !== undefined) validateRole_(patch.role);
+  if (patch.displayName !== undefined && !str_(patch.displayName)) throw new Error('請輸入顯示名稱');
+  return withLock(function () {
+    ['displayName', 'school', 'role'].forEach(function (k) {
+      if (patch[k] !== undefined) metaSet_(k, str_(patch[k]));
+    });
+    if (patch.role === 'admin') ensureAdminUnit_();
+    return getProfile_();
+  });
+}
+
+// ---- 班級（單位） ----
+function api_listUnits(includeArchived) {
+  return dbAll('units').filter(function (u) { return includeArchived || !u.archived; })
+    .sort(function (a, b) { return a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0; });
+}
+
+function checkUnitName_(name, exceptId) {
+  if (!name) throw new Error('請輸入班級名稱');
+  var dup = dbAll('units').some(function (u) { return !u.archived && u.name === name && u.id !== exceptId; });
+  if (dup) throw new Error('已有同名的班級：' + name);
+}
+
+function api_createUnit(u) {
+  var name = str_(u.name);
+  return withLock(function () {
+    checkUnitName_(name);
+    return createUnit_(name, str_(u.note), 'class', currentRole_());
+  });
+}
+
+function api_updateUnit(u) {
+  return withLock(function () {
+    requireUnit_(u.id);
+    var patch = {};
+    if (u.name !== undefined) { checkUnitName_(str_(u.name), u.id); patch.name = str_(u.name); }
+    if (u.note !== undefined) patch.note = str_(u.note);
+    if (u.basePoints !== undefined) {
+      var bp = Number(u.basePoints);
+      if (isNaN(bp)) throw new Error('基本分必須是數字');
+      patch.basePoints = bp;
+    }
+    return dbUpdate('units', u.id, patch);
+  });
+}
+
+function api_archiveUnit(id, archived) {
+  return withLock(function () {
+    var u = requireUnit_(id);
+    if (!archived) checkUnitName_(u.name, u.id);
+    return dbUpdate('units', id, { archived: !!archived });
+  });
+}
+
+function api_deleteUnit(id) {
+  return withLock(function () {
+    var u = requireUnit_(id);
+    if (!u.archived) throw new Error('請先封存班級，才能永久刪除');
+    deleteUnitCascade_(id);
+    return true;
+  });
+}
+
+// ---- 分類／模板／加扣分項目：列表 ----
+function api_listTags(unitId) {
+  return dbAll('tags').filter(function (t) { return t.unitId === unitId; }).sort(byOrder_);
+}
+
+function api_listTemplates(unitId) {
+  return dbAll('templates').filter(function (t) { return t.unitId === unitId; }).sort(byOrder_);
+}
+
+function api_listPointItems(unitId) {
+  return dbAll('pointItems').filter(function (t) { return t.unitId === unitId; }).sort(byOrder_);
+}
+
+// ---- 學生名冊 ----
+function api_listStudents(unitId, includeArchived) {
+  return dbAll('students').filter(function (s) {
+    return s.unitId === unitId && (includeArchived || !s.archived);
+  }).sort(function (a, b) { return a.seat - b.seat; });
+}
+
+function validateStudent_(s) {
+  var seat = Number(s.seat);
+  if (!(seat >= 1) || Math.floor(seat) !== seat) throw new Error('座號必須是正整數');
+  if (!str_(s.name)) throw new Error('請輸入學生姓名');
+  return seat;
+}
+
+function api_saveStudent(s) {
+  var seat = validateStudent_(s);
+  return withLock(function () {
+    requireUnit_(s.unitId);
+    var dup = dbAll('students').some(function (x) {
+      return x.unitId === s.unitId && !x.archived && x.seat === seat && x.id !== s.id;
+    });
+    if (dup) throw new Error('座號重複：' + seat + ' 號已有學生');
+    var data = { unitId: s.unitId, seat: seat, name: str_(s.name), note: str_(s.note) };
+    if (s.id) return dbUpdate('students', s.id, data);
+    data.archived = false;
+    return dbInsert('students', data);
+  });
+}
+
+function api_archiveStudent(id, archived) {
+  return withLock(function () {
+    var s = dbGet('students', id);
+    if (!s) throw new Error('找不到這位學生');
+    if (!archived) {
+      var dup = dbAll('students').some(function (x) {
+        return x.unitId === s.unitId && !x.archived && x.seat === s.seat && x.id !== id;
+      });
+      if (dup) throw new Error('座號 ' + s.seat + ' 已有其他學生，無法還原');
+    }
+    return dbUpdate('students', id, { archived: !!archived });
+  });
+}
+
+function api_previewRoster(csvText) {
+  return parseRosterCsv(csvText);
+}
+
+function rosterErrorMessage_(errors) {
+  var lines = errors.slice(0, 10).map(function (e) {
+    return (e.line ? '第 ' + e.line + ' 行：' : '') + e.msg;
+  });
+  if (errors.length > 10) lines.push('……另有 ' + (errors.length - 10) + ' 個錯誤');
+  return '名冊有錯誤，未匯入任何資料：\n' + lines.join('\n');
+}
+
+/** 匯入名冊；unitId 為空時以 name/note 建立新班級。任何錯誤都不寫入。 */
+function api_importRoster(o) {
+  var parsed = parseRosterCsv(o.csvText);
+  if (parsed.errors.length) throw new Error(rosterErrorMessage_(parsed.errors));
+  return withLock(function () {
+    var unit;
+    if (o.unitId) {
+      unit = requireUnit_(o.unitId);
+      var used = {};
+      dbAll('students').forEach(function (x) { if (x.unitId === unit.id && !x.archived) used[x.seat] = x.name; });
+      var clash = parsed.rows.filter(function (r) { return used[r.seat]; });
+      if (clash.length) {
+        throw new Error('名冊有錯誤，未匯入任何資料：\n' + clash.slice(0, 10).map(function (r) {
+          return '座號 ' + r.seat + ' 已有學生（' + used[r.seat] + '）';
+        }).join('\n'));
+      }
+    } else {
+      var name = str_(o.name);
+      checkUnitName_(name);
+      unit = createUnit_(name, str_(o.note), 'class', currentRole_());
+    }
+    dbInsertMany('students', parsed.rows.map(function (r) {
+      return { unitId: unit.id, seat: r.seat, name: r.name, note: r.note, archived: false };
+    }));
+    return { unit: unit, count: parsed.rows.length };
+  });
+}
+
+// ---- 分類／模板／加扣分項目 ----
+function nextOrder_(table, unitId) {
+  return dbAll(table).filter(function (x) { return x.unitId === unitId; })
+    .reduce(function (m, x) { return Math.max(m, Number(x.order) || 0); }, 0) + 1;
+}
+
+function saveChild_(table, obj, data) {
+  if (obj.id) {
+    var cur = dbGet(table, obj.id);
+    if (!cur) throw new Error('找不到資料');
+    return dbUpdate(table, obj.id, data);
+  }
+  data.unitId = obj.unitId;
+  data.order = nextOrder_(table, obj.unitId);
+  return dbInsert(table, data);
+}
+
+function api_saveTag(t) {
+  var name = str_(t.name);
+  if (!name) throw new Error('請輸入分類名稱');
+  var color = str_(t.color);
+  if (!/^#[0-9a-fA-F]{6}$/.test(color)) throw new Error('顏色格式錯誤，請使用 #RRGGBB');
+  return withLock(function () {
+    requireUnit_(t.unitId);
+    var dup = dbAll('tags').some(function (x) { return x.unitId === t.unitId && x.name === name && x.id !== t.id; });
+    if (dup) throw new Error('本班已有同名分類：' + name);
+    return saveChild_('tags', t, { name: name, color: color, description: str_(t.description) });
+  });
+}
+
+function api_deleteTag(id) {
+  return withLock(function () {
+    var n = dbAll('records').filter(function (r) { return r.tagId === id; }).length;
+    if (n) throw new Error('此分類已有 ' + n + ' 筆紀錄使用，無法刪除');
+    dbAll('templates').forEach(function (tp) { if (tp.tagId === id) dbUpdate('templates', tp.id, { tagId: '' }); });
+    return dbDelete('tags', id);
+  });
+}
+
+function api_saveTemplate(t) {
+  var name = str_(t.name);
+  if (!name) throw new Error('請輸入模板名稱');
+  return withLock(function () {
+    requireUnit_(t.unitId);
+    return saveChild_('templates', t, { name: name, tagId: str_(t.tagId), content: String(t.content || '') });
+  });
+}
+
+function api_deleteTemplate(id) {
+  return withLock(function () { return dbDelete('templates', id); });
+}
+
+function parseIntStrict_(v) {
+  var s = str_(v);
+  if (!/^[+-]?\d+$/.test(s)) return null;
+  return Number(s);
+}
+
+function api_savePointItem(p) {
+  var label = str_(p.label);
+  if (!label) throw new Error('請輸入項目名稱');
+  var pts = parseIntStrict_(p.points);
+  if (pts === null || pts === 0) throw new Error('分數必須是不為 0 的整數');
+  return withLock(function () {
+    requireUnit_(p.unitId);
+    return saveChild_('pointItems', p, { label: label, points: pts });
+  });
+}
+
+function api_deletePointItem(id) {
+  return withLock(function () { return dbDelete('pointItems', id); });
+}
+
+// ---- 事務紀錄 ----
+var TARGET_TYPES = ['student', 'students', 'class', 'none'];
+
+function idsArray_(v) {
+  if (Array.isArray(v)) return v.map(str_).filter(function (x) { return x; });
+  return splitIds(v);
+}
+
+/** 驗證並正規化紀錄資料；opts.allowNoTag 供快速加扣分使用。 */
+function normalizeRecord_(r, opts) {
+  opts = opts || {};
+  var title = str_(r.title), date = str_(r.date);
+  if (!title) throw new Error('請輸入事件標題');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('請選擇發生日期');
+  var unit = requireUnit_(r.unitId);
+  var tagId = str_(r.tagId);
+  if (!tagId && !opts.allowNoTag) throw new Error('請選擇事務分類');
+  if (tagId) {
+    var tag = dbGet('tags', tagId);
+    if (!tag || tag.unitId !== unit.id) throw new Error('分類不屬於這個班級');
+  }
+  var targetType = TARGET_TYPES.indexOf(r.targetType) >= 0 ? r.targetType : 'student';
+  var status = r.status === 'followup' ? 'followup' : 'closed';
+  var followUpDate = '';
+  if (status === 'followup') {
+    followUpDate = str_(r.followUpDate);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(followUpDate)) throw new Error('追蹤中的事務請設定追蹤日期');
+    if (followUpDate < date) throw new Error('追蹤日期不能早於發生日期');
+  }
+  var unitStudents = dbAll('students').filter(function (s) { return s.unitId === unit.id; });
+  var ids = idsArray_(r.studentIds);
+  var prev = r.id ? dbGet('records', r.id) : null;
+  if (targetType === 'class' && prev && prev.targetType === 'class' && prev.unitId === unit.id) {
+    ids = splitIds(prev.studentIds); // 編輯全班紀錄時保留當時的名單
+  } else if (targetType === 'class') {
+    ids = unitStudents.filter(function (s) { return !s.archived; }).map(function (s) { return s.id; });
+  } else if (targetType === 'none') {
+    ids = [];
+  } else {
+    var valid = {};
+    unitStudents.forEach(function (s) { valid[s.id] = 1; });
+    ids.forEach(function (id) { if (!valid[id]) throw new Error('所選學生不屬於這個班級'); });
+    if (targetType === 'student' && ids.length !== 1) throw new Error('請選擇一位學生');
+    if (targetType === 'students' && ids.length < 2) throw new Error('「多位學生」請至少選擇兩位');
+  }
+  var points = '';
+  if (str_(r.points) !== '') {
+    points = parseIntStrict_(r.points);
+    if (points === null) throw new Error('加扣分必須是整數');
+  }
+  return {
+    unitId: unit.id, date: date, targetType: targetType, studentIds: ids.join(','), status: status,
+    followUpDate: followUpDate, tagId: tagId, title: title, content: String(r.content || ''),
+    points: points, parentVisible: !!r.parentVisible,
+  };
+}
+
+function saveRecordData_(id, data) {
+  data.updatedAt = nowTaipei();
+  if (id) {
+    if (!dbGet('records', id)) throw new Error('找不到這筆紀錄');
+    return dbUpdate('records', id, data);
+  }
+  data.createdAt = data.updatedAt;
+  return dbInsert('records', data);
+}
+
+function api_saveRecord(r) {
+  return withLock(function () {
+    return saveRecordData_(r.id, normalizeRecord_(r));
+  });
+}
+
+function api_deleteRecord(id) {
+  return withLock(function () { return dbDelete('records', id); });
+}
+
+function enrichRecords_(records) {
+  var units = {}, students = {}, tags = {};
+  dbAll('units').forEach(function (u) { units[u.id] = u; });
+  dbAll('students').forEach(function (s) { students[s.id] = s; });
+  dbAll('tags').forEach(function (t) { tags[t.id] = t; });
+  return records.map(function (r) {
+    r.unitName = units[r.unitId] ? units[r.unitId].name : '';
+    r.studentNames = splitIds(r.studentIds).map(function (id) { return students[id] ? students[id].name : '（已刪除學生）'; });
+    r.tagName = tags[r.tagId] ? tags[r.tagId].name : '';
+    r.tagColor = tags[r.tagId] ? tags[r.tagId].color : '#94A3B8';
+    return r;
+  });
+}
+
+function api_queryRecords(f) {
+  f = f || {};
+  var kw = str_(f.keyword).toLowerCase();
+  var list = dbAll('records').filter(function (r) {
+    if (f.unitId && r.unitId !== f.unitId) return false;
+    if (f.studentId && splitIds(r.studentIds).indexOf(f.studentId) < 0) return false;
+    if (f.tagId && r.tagId !== f.tagId) return false;
+    if (f.status && r.status !== f.status) return false;
+    if (f.from && r.date < f.from) return false;
+    if (f.to && r.date > f.to) return false;
+    if (kw && (r.title + '\n' + r.content).toLowerCase().indexOf(kw) < 0) return false;
+    return true;
+  });
+  list.sort(function (a, b) {
+    if (a.date !== b.date) return a.date < b.date ? 1 : -1;
+    return a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0;
+  });
+  return enrichRecords_(list);
+}
+
+function api_bulkPoints(o) {
+  var ids = idsArray_(o.studentIds);
+  if (!ids.length) throw new Error('請至少選擇一位學生');
+  var pts = parseIntStrict_(o.points);
+  if (pts === null || pts === 0) throw new Error('分數必須是不為 0 的整數');
+  return withLock(function () {
+    var data = normalizeRecord_({
+      unitId: o.unitId, date: o.date, targetType: ids.length === 1 ? 'student' : 'students', studentIds: ids,
+      status: 'closed', tagId: o.tagId || '', title: str_(o.label) || (pts > 0 ? '加分' : '扣分'),
+      content: str_(o.content), points: pts,
+    }, { allowNoTag: true });
+    return saveRecordData_(null, data);
+  });
+}
+
+function api_followUp(id, o) {
+  return withLock(function () {
+    var r = dbGet('records', id);
+    if (!r) throw new Error('找不到這筆紀錄');
+    if (o.action === 'close') {
+      return dbUpdate('records', id, { status: 'closed', followUpDate: '', updatedAt: nowTaipei() });
+    }
+    var d = str_(o.date);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) throw new Error('請選擇新的追蹤日期');
+    if (d < r.date) throw new Error('追蹤日期不能早於發生日期');
+    return dbUpdate('records', id, { status: 'followup', followUpDate: d, updatedAt: nowTaipei() });
+  });
+}
+
+// ---- 統計與加扣分排行 ----
+function unitRecords_(unitId) {
+  return dbAll('records').filter(function (r) { return r.unitId === unitId; });
+}
+
+function api_getStats(o) {
+  requireUnit_(o.unitId);
+  return buildStats({
+    records: unitRecords_(o.unitId),
+    tags: api_listTags(o.unitId),
+    students: dbAll('students').filter(function (s) { return s.unitId === o.unitId; }),
+    from: o.from, to: o.to,
+  });
+}
+
+function api_getPointsBoard(unitId) {
+  var unit = requireUnit_(unitId);
+  return calcPoints({
+    students: api_listStudents(unitId, false),
+    records: unitRecords_(unitId),
+    basePoints: unit.basePoints,
+  });
+}
+
+// ---- 記事 ----
+var TODO_CATEGORIES = ['班務', '教學', '行政', '其他'];
+
+function api_saveTodo(t) {
+  var title = str_(t.title), dueDate = str_(t.dueDate), dueTime = str_(t.dueTime);
+  if (!title) throw new Error('請輸入記事標題');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) throw new Error('請選擇到期日期');
+  if (dueTime && !/^([01]\d|2[0-3]):[0-5]\d$/.test(dueTime)) throw new Error('時間格式錯誤，請使用 HH:mm');
+  var priority = PRIORITY_RANK[t.priority] !== undefined && t.priority !== 'followup' ? t.priority : 'normal';
+  var category = TODO_CATEGORIES.indexOf(t.category) >= 0 ? t.category : '';
+  var data = {
+    title: title, content: String(t.content || ''), dueDate: dueDate, dueTime: dueTime,
+    priority: priority, category: category, unitId: str_(t.unitId),
+  };
+  return withLock(function () {
+    if (t.id) {
+      if (!dbGet('todos', t.id)) throw new Error('找不到這則記事');
+      return dbUpdate('todos', t.id, data);
+    }
+    data.done = false;
+    data.doneAt = '';
+    data.createdAt = nowTaipei();
+    return dbInsert('todos', data);
+  });
+}
+
+function api_setTodoDone(id, done) {
+  return withLock(function () {
+    if (!dbGet('todos', id)) throw new Error('找不到這則記事');
+    return dbUpdate('todos', id, { done: !!done, doneAt: done ? nowTaipei() : '' });
+  });
+}
+
+function api_deleteTodo(id) {
+  return withLock(function () { return dbDelete('todos', id); });
+}
+
+function attachUnitNames_(todos) {
+  var units = {};
+  dbAll('units').forEach(function (u) { units[u.id] = u.name; });
+  return todos.map(function (t) { t.unitName = units[t.unitId] || ''; return t; });
+}
+
+/** 未完成：依到期日、優先等級、時間排序；已完成：依完成時間新到舊。 */
+function api_listTodos(f) {
+  f = f || {};
+  var wantDone = !!f.done;
+  var list = dbAll('todos').filter(function (t) {
+    if (t.done !== wantDone) return false;
+    var d = wantDone ? String(t.doneAt).slice(0, 10) : t.dueDate;
+    if (f.from && d < f.from) return false;
+    if (f.to && d > f.to) return false;
+    if (f.category && t.category !== f.category) return false;
+    if (f.priority && t.priority !== f.priority) return false;
+    return true;
+  });
+  if (wantDone) {
+    list.sort(function (a, b) { return a.doneAt < b.doneAt ? 1 : a.doneAt > b.doneAt ? -1 : 0; });
+  } else {
+    list.sort(function (a, b) {
+      if (a.dueDate !== b.dueDate) return a.dueDate < b.dueDate ? -1 : 1;
+      var pr = PRIORITY_RANK[a.priority || 'normal'] - PRIORITY_RANK[b.priority || 'normal'];
+      if (pr) return pr;
+      var ta = a.dueTime || '99:99', tb = b.dueTime || '99:99';
+      return ta < tb ? -1 : ta > tb ? 1 : 0;
+    });
+  }
+  return attachUnitNames_(list);
+}
+
+// ---- 首頁 ----
+function api_getHome() {
+  return buildReminders({
+    todos: dbAll('todos'),
+    records: dbAll('records'),
+    units: dbAll('units'),
+    students: dbAll('students'),
+    today: todayTaipei(),
+  });
+}
+
+// ---- 維護 ----
+function api_healthCheck(fix) {
+  return withLock(function () { return healthCheck_(!!fix); });
+}
+
+function api_importFromSpreadsheet(url) {
+  return withLock(function () { return importFrom_(url); });
+}
+
+function api_backup() {
+  return backup_();
+}
+
+// ---- 網頁應用程式進入點 ----
+function doGet() {
+  return HtmlService.createTemplateFromFile('index').evaluate()
+    .setTitle('教師工作台')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+function include(name) {
+  return HtmlService.createHtmlOutputFromFile(name).getContent();
+}
+
+function api_getRecord(id) {
+  var r = dbGet('records', id);
+  if (!r) throw new Error('找不到這筆紀錄');
+  return enrichRecords_([r])[0];
+}

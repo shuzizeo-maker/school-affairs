@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>安裝教學｜教師工作台</title>
+  <meta name="description" content="11 個步驟把教師工作台裝進自己的 Google 帳號，3 個程式檔一鍵複製，附錯誤對照表。">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap">
+  <link rel="stylesheet" href="assets/site.css">
+  <style>
+  .wrap.narrow { padding-block: 32px 40px; }
+  h1 { font-size: clamp(28px, 5vw, 38px); line-height: 1.3; margin: 0 0 10px; text-wrap: balance; }
+  h2 { font-size: 22px; margin: 44px 0 14px; text-wrap: balance; }
+  h3 { font-size: 18px; margin: 0 0 6px; text-wrap: balance; }
+  p { margin: 0 0 10px; }
+  .lead { color: var(--muted); font-size: 17px; max-width: 64ch; }
+  .meta { display: flex; flex-wrap: wrap; gap: 8px 18px; color: var(--muted); font-size: 14px; margin-top: 14px; }
+  .meta b { color: var(--fg); font-weight: 500; }
+  .progress { position: sticky; top: 56px; z-index: 5; background: var(--bg); padding: 10px 0; margin-top: 18px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); }
+  .bar { flex: 1; height: 8px; background: var(--surface-2); border-radius: 99px; overflow: hidden; }
+  .bar span { display: block; height: 100%; width: 0; background: var(--accent); transition: width .25s; }
+  .progress small { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .callout { border-radius: 12px; padding: 14px 16px; margin: 14px 0; background: var(--warn-soft); }
+  .callout strong { color: var(--warn); }
+  .callout.ok { background: var(--accent-soft); }
+  .callout.ok strong { color: var(--accent); }
+  ol.steps { list-style: none; margin: 0; padding: 0; counter-reset: step; }
+  ol.steps > li { counter-increment: step; position: relative; padding: 0 0 26px 58px; min-width: 0; }
+  ol.steps > li::before {
+    content: counter(step); position: absolute; left: 0; top: 0; width: 38px; height: 38px; border-radius: 50%;
+    background: var(--surface); border: 2px solid var(--accent); color: var(--accent); display: grid; place-items: center; font-weight: 700;
+  }
+  ol.steps > li::after { content: ""; position: absolute; left: 18px; top: 42px; bottom: 4px; width: 2px; background: var(--line); }
+  ol.steps > li:last-child::after { display: none; }
+  ol.steps > li.done::before { background: var(--accent); color: var(--accent-ink); content: "✓"; }
+  .step-card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; min-width: 0; }
+  .step-card ul, .step-card ol { margin: 6px 0 10px; padding-left: 22px; }
+  .step-card li { margin: 3px 0; }
+  .see { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); font-size: 15px; }
+  .see::before { content: "你應該看到："; font-weight: 700; color: var(--accent); }
+  kbd { font-family: var(--font-mono); font-size: 13px; padding: 1px 6px; border-radius: 5px; border: 1px solid var(--line); border-bottom-width: 2px; background: var(--surface); }
+  code { font-family: var(--font-mono); font-size: 14px; background: var(--surface-2); padding: 1px 5px; border-radius: 5px; }
+  .check { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 15px; color: var(--muted); cursor: pointer; width: fit-content; }
+  .check input { width: 18px; height: 18px; accent-color: var(--accent); }
+  .file { margin: 12px 0 4px; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); }
+  .file-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 10px 8px 14px; background: var(--code-bg); color: var(--code-fg); }
+  .file-head .name { font-family: var(--font-mono); font-weight: 600; }
+  .file-head .size { color: #8FB3AA; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .file-head .sp { flex: 1; }
+  .copy { border: 0; border-radius: 8px; padding: 7px 14px; font: 600 14px var(--font-body); cursor: pointer; background: var(--accent); color: var(--accent-ink); min-height: 36px; }
+  .copy:focus-visible, .check input:focus-visible, summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .copy.copied { background: #3B9B5B; color: #fff; }
+  .file textarea {
+    display: block; width: 100%; height: 130px; border: 0; resize: vertical; padding: 10px 14px; margin: 0;
+    font: 12.5px/1.5 var(--font-mono); background: var(--code-bg); color: var(--code-fg); white-space: pre; overflow: auto;
+    border-top: 1px solid #24342F;
+  }
+  .copy-note { font-size: 13px; color: var(--muted); min-height: 1.2em; margin: 2px 0 0; }
+  .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+  table { border-collapse: collapse; width: 100%; font-size: 15px; min-width: 560px; }
+  th, td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  th { background: var(--surface-2); font-size: 14px; color: var(--muted); font-weight: 500; }
+  tr:last-child td { border-bottom: 0; }
+  td.msg { color: var(--bad); font-weight: 500; width: 34%; }
+  details { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; margin: 10px 0; }
+  summary { cursor: pointer; font-weight: 700; }
+  footer { margin-top: 48px; color: var(--muted); font-size: 14px; }
+  @media (max-width: 560px) {
+    ol.steps > li { padding-left: 48px; }
+    ol.steps > li::before { width: 32px; height: 32px; }
+    ol.steps > li::after { left: 15px; top: 36px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .bar span { transition: none; } }
+  .search { display: flex; flex-direction: column; gap: 4px; max-width: 420px; margin: 6px 0 12px; font-size: 14px; color: var(--muted); }
+  .search input { font: inherit; font-size: 16px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--fg); }
+  .head-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+  </style>
+</head>
+<body>
+  <header class="site-head"><div class="in">
+    <a class="logo" href="./"><i aria-hidden="true">✎</i>教師工作台 <small>v1.1.0</small></a>
+    <nav class="site-nav" aria-label="網站導覽"><a href="./">首頁</a><a href="demo/?role=homeroom">線上試玩</a><a href="install.html">安裝教學</a><a href="guide.html">使用教學</a></nav>
+  </div></header>
+  <main class="wrap narrow">
+  <h1>教師工作台安裝指南</h1>
+  <p class="lead">照著下面 11 個步驟，把系統裝進你自己的 Google 帳號。每一步都有「你應該看到」可以對照；做完一步就打勾，進度會記在這台電腦的瀏覽器裡。</p>
+  <div class="meta"><span>所需時間 <b>約 10 分鐘</b></span><span>需要 <b>電腦＋Chrome 瀏覽器</b></span><span>要複製的檔案 <b>3 個</b></span><span>版本 <b>v1.1.0</b></span></div>
+
+  <div class="progress" aria-live="polite"><div class="bar"><span id="bar"></span></div><small id="bar-text">0 / 11 步</small></div>
+
+  <div class="callout"><strong>最常見的失敗原因：</strong>瀏覽器同時登入多個 Google 帳號（例如學校帳號和個人帳號）。Apps Script 遇到多帳號時常會出現白畫面或「無法開啟檔案」。<br>請先開一個<strong>無痕視窗</strong>（<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>N</kbd>，Mac 是 <kbd>⌘</kbd>+<kbd>Shift</kbd>+<kbd>N</kbd>），只登入要使用的那一個帳號，整個安裝都在這個視窗裡做。</div>
+
+  <h2>一、建立試算表</h2>
+  <ol class="steps" id="steps">
+    <li data-step="1"><div class="step-card">
+      <h3>選擇帳號</h3>
+      <p>建議用<strong>個人 Gmail</strong>。學校的 Google Workspace 帳號，管理員可能封鎖 Apps Script，部署時會出現「這個應用程式已遭封鎖」。</p>
+      <p>在無痕視窗打開 <code>https://accounts.google.com</code> 登入這個帳號。</p>
+      <label class="check"><input type="checkbox" id="c1"> 完成這一步</label>
+    </div></li>
+
+    <li data-step="2"><div class="step-card">
+      <h3>建立空白試算表</h3>
+      <p>在同一個無痕視窗打開 <code>https://sheets.new</code>，會直接建立一份空白試算表。</p>
+      <p>點左上角的「未命名的試算表」，改名為 <strong>教師工作台</strong>。</p>
+      <div class="see">一份空白的 Google 試算表，左上角名稱是「教師工作台」。</div>
+      <label class="check"><input type="checkbox" id="c2"> 完成這一步</label>
+    </div></li>
+
+    <li data-step="3"><div class="step-card">
+      <h3>打開 Apps Script 編輯器</h3>
+      <p>在試算表上方選單點 <span class="ui">擴充功能</span> → <span class="ui">Apps Script</span>。會開啟一個新分頁。</p>
+      <p>點新分頁左上角的「未命名的專案」，改名為 <strong>教師工作台</strong>，按 <span class="ui">重新命名</span>。</p>
+      <div class="see">Apps Script 編輯器，左側檔案清單有一個 <code>程式碼.gs</code>（英文介面是 <code>Code.gs</code>），右邊有一段 <code>function myFunction()</code>。</div>
+      <label class="check"><input type="checkbox" id="c3"> 完成這一步</label>
+    </div></li>
+  </ol>
+
+  <h2>二、貼上 3 個檔案</h2>
+  <p>每個檔案都是「點複製 → 到編輯器全選 → 貼上 → 存檔」。存檔快捷鍵是 <kbd>Ctrl</kbd>+<kbd>S</kbd>（Mac 是 <kbd>⌘</kbd>+<kbd>S</kbd>）。</p>
+  <ol class="steps" start="4" style="counter-reset: step 3">
+    <li data-step="4"><div class="step-card">
+      <h3>顯示 appsscript.json 設定檔</h3>
+      <p>點編輯器最左側的齒輪 <span class="ui">⚙ 專案設定</span>，勾選 <span class="ui">在編輯器中顯示「appsscript.json」資訊清單檔案</span>。</p>
+      <p>再點最左側的 <span class="ui">&lt;&gt; 編輯器</span> 回到程式碼畫面。</p>
+      <div class="see">左側檔案清單多了一個 <code>appsscript.json</code>。</div>
+      <label class="check"><input type="checkbox" id="c4"> 完成這一步</label>
+    </div></li>
+
+    <li data-step="5"><div class="step-card">
+      <h3>貼上 appsscript.json</h3>
+      <ol>
+        <li>按下面的 <span class="ui">複製</span>。</li>
+        <li>在編輯器點 <code>appsscript.json</code>，在右邊程式碼區按 <kbd>Ctrl</kbd>+<kbd>A</kbd> 全選，再按 <kbd>Ctrl</kbd>+<kbd>V</kbd> 貼上（取代原本的內容）。</li>
+        <li>按 <kbd>Ctrl</kbd>+<kbd>S</kbd> 存檔。</li>
+      </ol>
+      <div class="file" data-file="code/appsscript.json" data-name="appsscript.json"></div>
+      <div class="see">檔名旁沒有出現紅點或錯誤訊息。內容第一行是 <code>{</code>，裡面有 <code>"timeZone": "Asia/Taipei"</code>。</div>
+      <label class="check"><input type="checkbox" id="c5"> 完成這一步</label>
+    </div></li>
+
+    <li data-step="6"><div class="step-card">
+      <h3>貼上 Code.gs（主程式）</h3>
+      <ol>
+        <li>按下面的 <span class="ui">複製</span>。</li>
+        <li>在編輯器點 <code>程式碼.gs</code>，按 <kbd>Ctrl</kbd>+<kbd>A</kbd> 全選，按 <kbd>Delete</kbd> 刪掉原本的 <code>myFunction</code>，再按 <kbd>Ctrl</kbd>+<kbd>V</kbd> 貼上。</li>
+        <li>按 <kbd>Ctrl</kbd>+<kbd>S</kbd> 存檔。</li>
+      </ol>
+      <p>這個檔案的名稱不用改，叫「程式碼.gs」或「Code.gs」都可以。</p>
+      <div class="file" data-file="code/Code.gs.txt" data-name="Code.gs"></div>
+      <div class="see">程式碼第一行是 <code>/**</code>，下一行寫著「教師工作台 v1.0.0（單檔版…」。上方工具列的函式選單裡可以選到 <code>api_bootstrap</code>。</div>
+      <label class="check"><input type="checkbox" id="c6"> 完成這一步</label>
+    </div></li>
+
+    <li data-step="7"><div class="step-card">
+      <h3>新增 index 網頁檔並貼上</h3>
+      <ol>
+        <li>點左側「檔案」旁的 <span class="ui">＋</span> → 選 <span class="ui">HTML</span>。</li>
+        <li>名稱輸入 <strong><code>index</code></strong>，按 <kbd>Enter</kbd>。<br><strong>不要</strong>自己打 <code>.html</code>，系統會自動加上；也不要用大寫 <code>Index</code>。</li>
+        <li>按下面的 <span class="ui">複製</span>，在新檔案裡按 <kbd>Ctrl</kbd>+<kbd>A</kbd> 全選，再按 <kbd>Ctrl</kbd>+<kbd>V</kbd> 貼上。</li>
+        <li>按 <kbd>Ctrl</kbd>+<kbd>S</kbd> 存檔。</li>
+      </ol>
+      <div class="file" data-file="code/index.html.txt" data-name="index.html"></div>
+      <div class="see">左側檔案清單剛好是 <code>appsscript.json</code>、<code>程式碼.gs</code>、<code>index.html</code> 三個檔案，而不是 <code>index.html.html</code>。</div>
+      <label class="check"><input type="checkbox" id="c7"> 完成這一步</label>
+    </div></li>
+  </ol>
+
+  <h2>三、授權與部署</h2>
+  <ol class="steps" start="8" style="counter-reset: step 7">
+    <li data-step="8"><div class="step-card">
+      <h3>執行一次初始化並授權</h3>
+      <ol>
+        <li>在上方工具列，把函式選單從 <code>myFunction</code> 改成 <strong><code>api_bootstrap</code></strong>。</li>
+        <li>按 <span class="ui">▷ 執行</span>。</li>
+        <li>跳出「需要授權」時，按 <span class="ui">審查權限</span>，選擇你的帳號。</li>
+        <li>看到「Google 尚未驗證這個應用程式」時，點左下角 <span class="ui">進階</span> → <span class="ui">前往「教師工作台」（不安全）</span>。這是因為程式在你自己的帳號裡，沒有送交 Google 審查，不代表有問題。</li>
+        <li>權限清單如果有勾選框，請按 <span class="ui">全選</span>，再按 <span class="ui">繼續</span>（或 <span class="ui">允許</span>）。</li>
+      </ol>
+      <div class="see">下方「執行記錄」出現「執行完畢」。回到試算表分頁，下方多了 <code>_meta</code>、<code>units</code>、<code>students</code>、<code>todos</code> 等工作表，還有一張「使用說明」。</div>
+      <label class="check"><input type="checkbox" id="c8"> 完成這一步</label>
+    </div></li>
+
+    <li data-step="9"><div class="step-card">
+      <h3>部署成網頁應用程式</h3>
+      <ol>
+        <li>回到 Apps Script 分頁，點右上角藍色的 <span class="ui">部署</span> → <span class="ui">新增部署作業</span>。</li>
+        <li>點「選取類型」旁邊的齒輪 <span class="ui">⚙</span> → 選 <span class="ui">網頁應用程式</span>。</li>
+        <li>「說明」可以填 <code>v1.0.0</code>。</li>
+        <li>「執行身分」選 <span class="ui">我（你的 Gmail）</span>。</li>
+        <li>「具有存取權的使用者」選 <span class="ui">只有我自己</span>。</li>
+        <li>按 <span class="ui">部署</span>。如果又要求授權，照第 8 步再做一次。</li>
+      </ol>
+      <div class="see">「已更新部署作業」視窗，裡面有一個「網頁應用程式」網址，開頭是 <code>https://script.google.com/macros/s/</code>，結尾是 <code>/exec</code>。</div>
+      <label class="check"><input type="checkbox" id="c9"> 完成這一步</label>
+    </div></li>
+
+    <li data-step="10"><div class="step-card">
+      <h3>打開系統</h3>
+      <p>按網址旁的 <span class="ui">複製</span>，在<strong>同一個無痕視窗</strong>開新分頁貼上，按 <kbd>Enter</kbd>。</p>
+      <div class="see">「歡迎使用教師工作台」畫面，請你輸入顯示名稱並選擇身分（導師／科任／行政）。畫面上方可能有一行灰色提示「這個應用程式是由 Google Apps Script 使用者所建立」，這是正常的。</div>
+      <label class="check"><input type="checkbox" id="c10"> 完成這一步</label>
+    </div></li>
+
+    <li data-step="11"><div class="step-card">
+      <h3>加入書籤，之後從這裡開啟</h3>
+      <p>完成歡迎設定後，把這個 <code>/exec</code> 網址加入書籤。手機可以用瀏覽器的「加入主畫面」。</p>
+      <p>平常使用時不需要無痕視窗，但如果出現白畫面或「無法開啟檔案」，就是多帳號問題，請改回無痕視窗。</p>
+      <label class="check"><input type="checkbox" id="c11"> 完成這一步</label>
+    </div></li>
+  </ol>
+
+  <div class="callout ok"><strong>安裝完成。</strong>導師和科任第一次會進到「班級與名冊」，上傳 Excel 另存的 CSV 名冊就能建立班級；也可以先略過，直接從首頁開始記事。</div>
+
+  <h2 id="trouble-h">出現錯誤時</h2>
+  <p>輸入畫面上看到的幾個字，就能找到對應的解法。表格可以左右滑動。</p>
+  <label class="search"><span>搜尋錯誤訊息</span><input type="search" id="trouble-q" aria-label="搜尋錯誤訊息" placeholder="例如：封鎖、doGet、白畫面"></label>
+  <p class="muted" id="trouble-none" hidden>找不到符合的項目。請把完整錯誤訊息和卡在第幾步，傳給協助你安裝的人。</p>
+  <div class="table-wrap">
+    <table id="trouble">
+      <thead><tr><th>看到的訊息或狀況</th><th>原因</th><th>解決方法</th></tr></thead>
+      <tbody>
+        <tr><td class="msg">白畫面、一直轉圈，或「很抱歉，目前無法開啟這個檔案」</td><td>瀏覽器同時登入多個 Google 帳號</td><td>開無痕視窗，只登入安裝時用的帳號，再打開 <code>/exec</code> 網址。</td></tr>
+        <tr><td class="msg">「這個應用程式已遭封鎖」或「你的管理員已封鎖這個應用程式」</td><td>學校帳號的管理員限制了 Apps Script</td><td>改用個人 Gmail 從第 1 步重做，或請學校資訊組開放。</td></tr>
+        <tr><td class="msg">「找不到指令碼函式：doGet」</td><td>Code.gs 沒有貼完整或沒有存檔就部署</td><td>回到第 6 步重新貼上、存檔，然後照下方「修改程式後」重新部署新版本。</td></tr>
+        <tr><td class="msg">「找不到名稱為 index 的 HTML 檔案」（No HTML file named index）</td><td>網頁檔名稱不是 <code>index</code>，例如 <code>index.html.html</code> 或 <code>Index</code></td><td>在檔案上按 <span class="ui">⋮</span> → <span class="ui">重新命名</span>，改成 <code>index</code>，存檔後重新部署新版本。</td></tr>
+        <tr><td class="msg">存檔時出現「語法錯誤」（SyntaxError）</td><td>貼上時少了開頭或結尾</td><td>把那個檔案全選刪除，回到本頁重新按「複製」再貼一次。</td></tr>
+        <tr><td class="msg">appsscript.json 存檔失敗或顯示 JSON 錯誤</td><td>內容不完整，或貼到了別的檔案</td><td>重做第 5 步；內容要從 <code>{</code> 開始、<code>}</code> 結束。</td></tr>
+        <tr><td class="msg">函式選單裡找不到 <code>api_bootstrap</code></td><td>Code.gs 還沒存檔</td><td>點 Code.gs，按 <kbd>Ctrl</kbd>+<kbd>S</kbd>，再重新選擇。</td></tr>
+        <tr><td class="msg">網頁顯示「無法載入資料」</td><td>還沒完成第 8 步的授權</td><td>回到編輯器執行一次 <code>api_bootstrap</code> 並完成授權，再重新整理網頁。</td></tr>
+        <tr><td class="msg">匯出 PDF／Word 時出現權限錯誤</td><td>授權是在貼上新版 appsscript.json 之前做的</td><td>在編輯器再執行一次 <code>api_bootstrap</code>，依畫面重新授權。</td></tr>
+        <tr><td class="msg">改了程式，但網頁還是舊的</td><td>部署作業固定在舊版本</td><td>照下方「修改程式後」部署新版本。</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2>修改程式或更新版本後</h2>
+  <details>
+    <summary>重新部署新版本（網址不變）</summary>
+    <ol>
+      <li>在 Apps Script 編輯器貼上新的內容並存檔。</li>
+      <li>點右上角 <span class="ui">部署</span> → <span class="ui">管理部署作業</span>。</li>
+      <li>選左側的部署作業，按右上角的鉛筆 <span class="ui">✎ 編輯</span>。</li>
+      <li>「版本」選 <span class="ui">新版本</span>，按 <span class="ui">部署</span>。</li>
+    </ol>
+    <p>原本書籤裡的 <code>/exec</code> 網址會繼續使用，並換成新程式。</p>
+  </details>
+  <details>
+    <summary>還是失敗怎麼辦？</summary>
+    <p>請把畫面上的<strong>完整錯誤訊息</strong>（或截圖），以及卡在第幾步，傳給協助你安裝的人。Apps Script 編輯器下方「執行記錄」裡的紅字也很有幫助。</p>
+  </details>
+
+  <div class="callout ok"><strong>裝好之後</strong>，到 <a href="guide.html">使用教學</a> 看各功能怎麼用，或先到 <a href="demo/?role=homeroom">線上試玩</a> 熟悉操作。</div>
+  </main>
+  <footer class="site-foot"><div class="in">
+    <span>教師工作台 v1.1.0</span>
+    <span>原創：萬城多學與AI協作</span>
+    <span class="cc">授權：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh-hant" rel="license noopener" target="_blank">CC BY-NC-SA 4.0</a>（姓名標示－非商業性－相同方式分享）</span>
+  </div></footer>
+  <script src="assets/site.js"></script>
+<script>
+(function () {
+  var TOTAL = 11;
+  function load() { try { return JSON.parse(localStorage.getItem('tw-install') || '{}'); } catch (e) { return {}; } }
+  function save(s) { try { localStorage.setItem('tw-install', JSON.stringify(s)); } catch (e) { /* 無法儲存時略過 */ } }
+  var state = load();
+  function refresh() {
+    var n = 0;
+    for (var i = 1; i <= TOTAL; i++) {
+      var on = !!state[i];
+      var box = document.getElementById('c' + i);
+      if (box) box.checked = on;
+      var li = document.querySelector('[data-step="' + i + '"]');
+      if (li) li.classList.toggle('done', on);
+      if (on) n++;
+    }
+    document.getElementById('bar').style.width = (n / TOTAL * 100) + '%';
+    document.getElementById('bar-text').textContent = n + ' / ' + TOTAL + ' 步';
+  }
+  for (var i = 1; i <= TOTAL; i++) {
+    (function (k) {
+      var box = document.getElementById('c' + k);
+      box.addEventListener('change', function () { state[k] = box.checked; save(state); refresh(); });
+    })(i);
+  }
+  refresh();
+
+  function fmtSize(t) {
+    var lines = t.split('\n').length;
+    return lines.toLocaleString() + ' 行・' + Math.round(t.length / 1000) + 'K 字元';
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('.file'), function (box) {
+    var name = box.getAttribute('data-name');
+    var id = 'f-' + name.replace(/\W/g, '');
+    box.innerHTML = '<div class="file-head"><span class="name"></span><span class="size">載入中…</span><span class="sp"></span>' +
+      '<button type="button" class="copy" disabled>複製</button></div>' +
+      '<textarea readonly spellcheck="false" aria-label=""></textarea>';
+    var head = box.querySelector('.name'), size = box.querySelector('.size'), btn = box.querySelector('.copy'), ta = box.querySelector('textarea');
+    head.textContent = name;
+    ta.id = id;
+    ta.setAttribute('aria-label', name + ' 的完整內容');
+    btn.setAttribute('aria-label', '複製 ' + name);
+    var note = document.createElement('p');
+    note.className = 'copy-note';
+    box.insertAdjacentElement('afterend', note);
+    fetch(box.getAttribute('data-file')).then(function (r) {
+      if (!r.ok) throw new Error(r.status);
+      return r.text();
+    }).then(function (text) {
+      ta.value = text;
+      size.textContent = fmtSize(text);
+      btn.disabled = false;
+    }).catch(function () {
+      size.textContent = '載入失敗，請重新整理頁面';
+    });
+    btn.addEventListener('click', function () {
+      var done = function () {
+        btn.textContent = '已複製 ✓';
+        btn.classList.add('copied');
+        note.textContent = '已複製 ' + name + '，請到 Apps Script 編輯器全選後貼上。';
+        setTimeout(function () { btn.textContent = '複製'; btn.classList.remove('copied'); }, 2500);
+      };
+      var fallback = function () {
+        ta.focus();
+        ta.select();
+        note.textContent = '已幫你選取全部內容，請按 Ctrl+C（Mac 是 ⌘+C）複製。';
+      };
+      try {
+        navigator.clipboard.writeText(ta.value).then(done, fallback);
+      } catch (e) { fallback(); }
+    });
+  });
+})();
+  (function () {
+    var q = document.getElementById('trouble-q');
+    var rows = Array.prototype.slice.call(document.querySelectorAll('#trouble tbody tr'));
+    q.addEventListener('input', function () {
+      var k = q.value.trim().toLowerCase(), n = 0;
+      rows.forEach(function (tr) { var hit = !k || tr.textContent.toLowerCase().indexOf(k) >= 0; tr.hidden = !hit; if (hit) n++; });
+      document.getElementById('trouble-none').hidden = n > 0;
+    });
+  })();
+</script>
+</body>
+</html>

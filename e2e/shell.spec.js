@@ -92,3 +92,19 @@ test('no horizontal scroll at 390px width', async () => {
     assert.ok(over <= 0, 'overflow ' + over + 'px');
   } finally { await browser.close(); }
 });
+
+test('footer shows version, credit and CC license on wizard and app', async () => {
+  await server.reset({});
+  const { browser, page } = await openApp(server);
+  try {
+    const foot = page.locator('.app-footer');
+    await foot.waitFor();
+    for (const s of ['v1.1.0', '原創：萬城多學與AI協作', 'CC BY-NC-SA 4.0']) assert.match(await foot.innerText(), new RegExp(s));
+    await page.getByLabel('顯示名稱').fill('測試');
+    await page.getByRole('button', { name: /行政/ }).click();
+    await page.getByRole('button', { name: '開始使用' }).click();
+    await page.locator('.main-nav').waitFor();
+    assert.match(await page.locator('.app-footer').innerText(), /萬城多學/);
+    assert.equal(await page.locator('.app-footer a[href*="creativecommons.org/licenses/by-nc-sa/4.0"]').count(), 1);
+  } finally { await browser.close(); }
+});

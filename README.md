@@ -1,5 +1,7 @@
 # 教師工作台
 
+**v1.1.0**｜原創：萬城多學與AI協作｜授權：[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh-hant)（姓名標示－非商業性－相同方式分享，見 [LICENSE](LICENSE)）
+
 給導師、科任教師與行政人員使用的 **Google Apps Script 網頁應用程式**：
 
 - **記事提醒**：首頁顯示「逾期／今日／未來 7 天」待辦。記事分成急件、重要、普通三級，完成後收進「已完成紀錄」。
@@ -11,9 +13,9 @@
 - **身分**：第一次使用時選擇導師、科任或行政，系統依身分提供不同的頁面和預設分類。
 - **維護**：資料健康檢查、備份，以及從舊版試算表匯入。
 
-所有資料都存在使用者自己的 Google 試算表。系統以「複製範本」的方式分享，不設中央伺服器。
+所有資料都存在使用者自己的 Google 試算表。每位老師依安裝教學把程式貼進自己的 Apps Script，不設中央伺服器。
 
-- 給老師看的安裝說明：[`site/index.html`](site/index.html)
+- 教學網站（安裝教學、使用教學、線上試玩）：[`site/`](site/)，部署到 Netlify 時「publish 資料夾」選 `site`
 - 給作者看的發布步驟：[`docs/DEPLOY-AUTHOR.md`](docs/DEPLOY-AUTHOR.md)
 - 設計文件：[`docs/superpowers/specs/2026-11-26-teacher-workbench-design.md`](docs/superpowers/specs/2026-11-26-teacher-workbench-design.md)
 
@@ -33,7 +35,13 @@ npm test
 npm run preview -- --seed
 ```
 
-執行瀏覽器冒煙測試：
+重新產生教學網站的程式檔與試玩版（改過 src/ 之後要執行）：
+
+```bash
+npm run build:site
+```
+
+執行瀏覽器冒煙測試（含教學網站）：
 
 ```bash
 npm run smoke
@@ -56,7 +64,9 @@ src/                 推送到 Apps Script 的檔案
 tests/               Node 單元測試；helpers/gas-env.js 模擬 SpreadsheetApp 等
 e2e/                 Playwright 冒煙測試
 dev/preview-server.js  本機預覽伺服器
-site/                GitHub Pages 安裝說明頁
+site/                教學網站：index（首頁）、install（安裝）、guide（使用）、demo/（試玩版）、code/（程式檔）
+dev/build-gas.js     打包成貼進 Apps Script 的 3 個檔案（dist/gas/）
+dev/build-site.js    產生 site/code/ 與 site/demo/
 ```
 
 ## 個資

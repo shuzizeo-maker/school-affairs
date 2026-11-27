@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>使用教學｜教師工作台</title>
+  <meta name="description" content="教師工作台各功能的操作說明：首頁提醒、記事、事務紀錄、加扣分、統計、名冊匯入、親師溝通紀錄單與資料維護。">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap">
+  <link rel="stylesheet" href="assets/site.css">
+  <style>
+    .layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 32px; padding-block: 28px 20px; }
+    .toc { position: sticky; top: 72px; align-self: start; font-size: 14.5px; }
+    .toc p { font-weight: 700; margin: 0 0 6px; }
+    .toc ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+    .toc a { display: block; padding: 4px 10px; border-radius: 8px; color: var(--muted); text-decoration: none; }
+    .toc a:hover { background: var(--surface-2); color: var(--fg); }
+    .toc a.on { color: var(--accent); background: var(--accent-soft); font-weight: 500; }
+    .filter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; margin: 16px 0 6px; }
+    .filter > span { font-weight: 500; }
+    article.topic { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px; margin-top: 16px; min-width: 0; }
+    article.topic h2 { font-size: 21px; margin: 0 0 4px; }
+    .who { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+    .who span { font-size: 12.5px; padding: 0 8px; border-radius: 99px; background: var(--surface-2); color: var(--muted); }
+    article.topic ol, article.topic ul { padding-left: 22px; margin: 8px 0; }
+    article.topic li { margin: 4px 0; }
+    .tip { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: var(--accent-soft); font-size: 15px; }
+    .tip::before { content: "小技巧："; font-weight: 700; color: var(--accent); }
+    .try { display: inline-block; margin-top: 12px; font-weight: 700; text-decoration: none; }
+    .try::after { content: " →"; }
+    .csv { font-family: var(--font-mono); font-size: 13.5px; background: var(--code-bg); color: var(--code-fg); border-radius: 10px; padding: 10px 14px; overflow-x: auto; white-space: pre; }
+    .levels { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); margin: 10px 0; }
+    .levels div { padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); border-left: 4px solid; font-size: 15px; }
+    @media (max-width: 860px) {
+      .layout { grid-template-columns: 1fr; gap: 0; }
+      .toc { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <header class="site-head"><div class="in">
+    <a class="logo" href="./"><i aria-hidden="true">✎</i>教師工作台 <small>v1.1.0</small></a>
+    <nav class="site-nav" aria-label="網站導覽"><a href="./">首頁</a><a href="demo/?role=homeroom">線上試玩</a><a href="install.html">安裝教學</a><a href="guide.html">使用教學</a></nav>
+  </div></header>
+
+  <div class="wrap layout">
+    <nav class="toc" aria-label="章節"><p>章節</p><ol id="toc"></ol></nav>
+    <main>
+      <h1 style="font-size:clamp(28px,5vw,36px);margin:0 0 8px">使用教學</h1>
+      <p class="lead" style="margin:0">每個功能怎麼用、什麼時候用。先選你的身分，只看跟你有關的章節；每一節都可以直接到試玩版操作一次。</p>
+      <div class="filter"><span id="f-label">我的身分</span>
+        <div class="chips" role="radiogroup" aria-labelledby="f-label">
+          <button type="button" role="radio" aria-checked="true" data-f="all">全部</button>
+          <button type="button" role="radio" aria-checked="false" data-f="homeroom">導師</button>
+          <button type="button" role="radio" aria-checked="false" data-f="subject">科任</button>
+          <button type="button" role="radio" aria-checked="false" data-f="admin">行政</button>
+        </div>
+      </div>
+
+      <article class="topic" id="sec-first" data-roles="homeroom subject admin" data-page="">
+        <h2>第一次開啟：歡迎設定</h2>
+        <div class="who"></div>
+        <p>第一次打開系統，會看到「歡迎使用教師工作台」。</p>
+        <ol>
+          <li>輸入<strong>顯示名稱</strong>（例如「王老師」），學校名稱可以不填。</li>
+          <li>選擇<strong>身分</strong>：導師、科任或行政。不同身分看到的頁面和預設分類不同。</li>
+          <li>按 <span class="ui">開始使用</span>。導師和科任會進到「班級與名冊」，先上傳名冊建立班級；也可以按「先略過，前往首頁」。</li>
+        </ol>
+        <div class="tip">選錯身分沒關係，之後在「設定 → 個人資料」改身分，不會刪除任何資料。</div>
+        <a class="try" data-try href="demo/?role=new">在試玩版從頭設定一次</a>
+      </article>
+
+      <article class="topic" id="sec-home" data-roles="homeroom subject admin" data-page="home">
+        <h2>首頁：今天要做什麼</h2>
+        <div class="who"></div>
+        <p>每次打開系統都會先到首頁，分成三區：</p>
+        <ul>
+          <li><strong>逾期未完成</strong>：已經過了到期日還沒完成的事，紅色標示，日期也會顯示。</li>
+          <li><strong>今日待辦</strong>：今天到期的記事，以及今天要追蹤的事務紀錄。</li>
+          <li><strong>未來 7 天</strong>：依日期分組，提早準備。</li>
+        </ul>
+        <p>每一區都依「急件 → 重要 → 追蹤 → 普通」排序，同等級再依時間排。</p>
+        <ol>
+          <li>記事做完了：勾選左邊的方框，就會移到「已完成紀錄」。</li>
+          <li>追蹤事項處理完：按 <span class="ui">結案</span>；還要再追蹤：按 <span class="ui">延後</span>，選新的日期。</li>
+          <li>點標題可以打開編輯。</li>
+        </ol>
+        <a class="try" data-try href="demo/?role=homeroom">在試玩版看首頁</a>
+      </article>
+
+      <article class="topic" id="sec-todos" data-roles="homeroom subject admin" data-page="todos">
+        <h2>記事：班務、教學、行政雜事</h2>
+        <div class="who"></div>
+        <p>記事是全部班級共用的待辦清單，適合記「要做的事」：交成績、收回條、填報資料、開會準備。</p>
+        <ol>
+          <li>在首頁或「記事」頁按 <span class="ui">＋ 新增記事</span>。</li>
+          <li>填<strong>標題</strong>和<strong>到期日</strong>（必填），時間、內容可以不填。</li>
+          <li>選<strong>優先等級</strong>：</li>
+        </ol>
+        <div class="levels">
+          <div style="border-left-color:var(--urgent)"><span class="pri" style="background:var(--urgent)">急件</span> 今天一定要完成、有期限壓力</div>
+          <div style="border-left-color:var(--important)"><span class="pri" style="background:var(--important)">重要</span> 影響學生或需要回報</div>
+          <div style="border-left-color:var(--normal)"><span class="pri" style="background:var(--normal)">普通</span> 例行事項，預設值</div>
+        </div>
+        <ol start="4">
+          <li>可以選<strong>類型</strong>（班務／教學／行政／其他）和<strong>關聯班級</strong>，方便之後篩選。</li>
+          <li>完成後打勾。到「記事 → 已完成紀錄」可以依完成日期、類型、等級查詢；按 <span class="ui">還原</span> 可以放回未完成。</li>
+        </ol>
+        <a class="try" data-try href="demo/?role=homeroom&amp;page=todos">在試玩版新增一則記事</a>
+      </article>
+
+      <article class="topic" id="sec-records" data-roles="homeroom subject admin" data-page="records">
+        <h2>新增事務／業務日誌</h2>
+        <div class="who"></div>
+        <p>事務紀錄是「發生過的事＋怎麼處理」，例如作業缺交、偶發事件、優良表現。行政身分叫「業務日誌」，不需要選學生。</p>
+        <ol>
+          <li>確認右上角的<strong>目前班級</strong>正確（行政沒有這個選單）。</li>
+          <li>選<strong>對象類型</strong>：個別學生、多位學生、全班，或無特定學生，再選學生。</li>
+          <li>點一個<strong>事務分類</strong>標籤，填<strong>事件標題</strong>。</li>
+          <li>處理過程可以點<strong>模板</strong>，自動帶入「【學生陳述原因】【補交約定時限】」這類小標題，再補上內容。</li>
+          <li>需要後續處理就把狀態改成<strong>追蹤中</strong>並設定追蹤日期，那天會自動出現在首頁。</li>
+          <li>有加扣分就點加扣分項目或直接輸入分數。導師可以勾選<strong>列入親師溝通紀錄單</strong>。</li>
+          <li>按 <span class="ui">儲存紀錄</span>。</li>
+        </ol>
+        <div class="tip">學生轉出後請在名冊「封存」而不是刪除，舊紀錄仍會保留姓名，也能繼續編輯。</div>
+        <a class="try" data-try href="demo/?role=homeroom&amp;page=records">在試玩版新增一筆事務</a>
+      </article>
+
+      <article class="topic" id="sec-query" data-roles="homeroom subject admin" data-page="query">
+        <h2>事務查詢與匯出 PDF／Word</h2>
+        <div class="who"></div>
+        <ol>
+          <li>到「事務查詢」，用學生、分類、狀態、日期區間或關鍵字篩選，結果會立即更新。</li>
+          <li>每筆紀錄可以 <span class="ui">編輯</span> 或 <span class="ui">刪除</span>。</li>
+          <li>按右上角 <span class="ui">匯出 PDF</span> 或 <span class="ui">匯出 Word</span>，會依目前選的學生與日期產生紀錄表，含簽章欄。</li>
+          <li>檔案存在你的雲端硬碟「教師工作台匯出」資料夾，畫面會出現 <span class="ui">開啟檔案</span>。</li>
+        </ol>
+        <div class="tip">在「班級與名冊」的學生列按「查看紀錄」，會直接帶到這位學生的查詢結果。</div>
+        <a class="try" data-try href="demo/?role=homeroom&amp;page=query">在試玩版查詢紀錄</a>
+      </article>
+
+      <article class="topic" id="sec-points" data-roles="homeroom subject" data-page="points">
+        <h2>加扣分</h2>
+        <div class="who"></div>
+        <ol>
+          <li>到「加扣分」，勾選學生（可以按 <span class="ui">全選</span>）。</li>
+          <li>點一個加扣分項目，例如「主動回答 +1」，或自己輸入名稱和分數。</li>
+          <li>按 <span class="ui">送出</span>，下方<strong>積分排行</strong>立即更新；點學生姓名可以看明細。</li>
+        </ol>
+        <p>總分＝基本分＋所有加扣分。基本分和常用項目在「設定 → 加扣分設定」修改。</p>
+        <a class="try" data-try href="demo/?role=homeroom&amp;page=points">在試玩版幫全班加分</a>
+      </article>
+
+      <article class="topic" id="sec-stats" data-roles="homeroom subject admin" data-page="stats">
+        <h2>統計</h2>
+        <div class="who"></div>
+        <p>預設顯示本學期（8/1～1/31 或 2/1～7/31），可以自己改日期區間。內容有紀錄總數、追蹤中件數、各分類件數圓餅圖、每月件數長條圖，以及學生紀錄次數和積分排行。</p>
+        <div class="tip">期末寫評語或輔導紀錄前，先看「學生紀錄次數」找出需要關心的學生。</div>
+        <a class="try" data-try href="demo/?role=homeroom&amp;page=stats">在試玩版看統計</a>
+      </article>
+
+      <article class="topic" id="sec-roster" data-roles="homeroom subject" data-page="roster">
+        <h2>班級與名冊：CSV 匯入</h2>
+        <div class="who"></div>
+        <p>名冊檔案的格式是三欄：座號、姓名、備註（備註可以空白）。第一列可以是標題。</p>
+        <div class="csv">座號,姓名,備註
+1,王小明,家長電話 0912-345-678
+2,李小華,
+3,陳大同,過敏體質</div>
+        <ol>
+          <li>在 Excel 準備好名冊，<span class="ui">檔案</span> → <span class="ui">另存新檔</span> → 類型選 <strong>CSV</strong>。UTF-8 或一般 CSV（Big5）都可以。</li>
+          <li>到「班級與名冊」，「匯入到」選<strong>建立新班級</strong>，填班級名稱，選擇檔案。</li>
+          <li>確認預覽表格正確後，按 <span class="ui">確認匯入</span>。如果有錯，會列出第幾行、什麼問題，修正後再選一次檔案。</li>
+          <li>轉入生可以按 <span class="ui">單筆新增學生</span>，或「匯入到」選既有班級，用 CSV 一次加入多位。</li>
+        </ol>
+        <div class="tip">畢業或不再任教的班級請按「封存」，名單和紀錄都會保留；封存區裡才有「永久刪除」。</div>
+        <a class="try" data-try href="demo/?role=homeroom&amp;page=roster">在試玩版看名冊</a>
+      </article>
+
+      <article class="topic" id="sec-parent" data-roles="homeroom" data-page="parent">
+        <h2>親師溝通紀錄單</h2>
+        <div class="who"></div>
+        <ol>
+          <li>新增或編輯事務時，勾選<strong>列入親師溝通紀錄單</strong>，只有勾選的紀錄才會出現。</li>
+          <li>到「親師溝通」，選學生和期間，下方會即時預覽。</li>
+          <li>填寫<strong>導師的話</strong>，按 <span class="ui">匯出 PDF</span> 或 <span class="ui">匯出 Word</span>。</li>
+        </ol>
+        <p>紀錄單只會顯示這位學生的資料；多人事件寫成「（含其他同學）」，不會出現其他學生姓名。</p>
+        <a class="try" data-try href="demo/?role=homeroom&amp;page=parent">在試玩版預覽紀錄單</a>
+      </article>
+
+      <article class="topic" id="sec-settings" data-roles="homeroom subject admin" data-page="settings">
+        <h2>設定：分類、模板、加扣分項目</h2>
+        <div class="who"></div>
+        <p>每個班級的分類、模板、加扣分項目各自獨立，改 703 不會影響 704。</p>
+        <ul>
+          <li><strong>事務分類</strong>：名稱、顏色、說明。已經有紀錄使用的分類不能刪除。</li>
+          <li><strong>常用備註模板</strong>：可以指定適用分類；內容用【小標題】排好，新增事務時一鍵帶入。</li>
+          <li><strong>加扣分設定</strong>（導師、科任）：基本分與常用項目，扣分用負數。</li>
+          <li><strong>個人資料</strong>：顯示名稱、學校、身分。</li>
+        </ul>
+        <a class="try" data-try href="demo/?role=homeroom&amp;page=settings">在試玩版新增一個分類</a>
+      </article>
+
+      <article class="topic" id="sec-maint" data-roles="homeroom subject admin" data-page="settings">
+        <h2>資料維護：健康檢查、備份、舊版匯入</h2>
+        <div class="who"></div>
+        <ul>
+          <li><strong>資料健康檢查</strong>：如果不小心改到試算表的欄位名稱或刪了工作表，按 <span class="ui">執行檢查</span>，再按 <span class="ui">一鍵修復</span>。</li>
+          <li><strong>建立備份</strong>：把整份試算表複製一份到雲端硬碟，建議每學期末做一次。</li>
+          <li><strong>從舊版匯入</strong>：安裝新版本後，貼上舊試算表的網址，資料就會搬過來；目前的資料會先自動備份。</li>
+        </ul>
+        <div class="callout"><strong>不要直接修改試算表裡的資料表。</strong>請透過系統畫面新增或修改，避免欄位錯位。</div>
+      </article>
+
+      <article class="topic" id="sec-update" data-roles="homeroom subject admin" data-page="">
+        <h2>更新到新版本</h2>
+        <div class="who"></div>
+        <ol>
+          <li>到 <a href="install.html">安裝教學</a> 複製新版的 3 個程式檔，貼到你原本的 Apps Script 專案並存檔（覆蓋舊內容）。</li>
+          <li><span class="ui">部署</span> → <span class="ui">管理部署作業</span> → 鉛筆 <span class="ui">✎ 編輯</span> → 版本選 <span class="ui">新版本</span> → <span class="ui">部署</span>。</li>
+          <li>重新整理系統網頁，頁尾的版本號會變成新版本。書籤網址不用改，資料也不會受影響。</li>
+        </ol>
+        <div class="tip">如果新版要求重新授權，在 Apps Script 編輯器執行一次 <code>api_bootstrap</code> 即可。</div>
+      </article>
+    </main>
+  </div>
+
+  <footer class="site-foot"><div class="in">
+    <span>教師工作台 v1.1.0</span>
+    <span>原創：萬城多學與AI協作</span>
+    <span class="cc">授權：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh-hant" rel="license noopener" target="_blank">CC BY-NC-SA 4.0</a>（姓名標示－非商業性－相同方式分享）</span>
+  </div></footer>
+
+  <script src="assets/site.js"></script>
+  <script>
+    (function () {
+      var LABEL = { homeroom: '導師', subject: '科任', admin: '行政' };
+      var topics = Array.prototype.slice.call(document.querySelectorAll('article.topic'));
+      var toc = document.getElementById('toc');
+      topics.forEach(function (t) {
+        var roles = t.dataset.roles.split(' ');
+        t.querySelector('.who').innerHTML = roles.length === 3 ? '<span>所有身分</span>' :
+          roles.map(function (r) { return '<span>' + LABEL[r] + '</span>'; }).join('');
+        var li = document.createElement('li');
+        li.innerHTML = '<a href="#' + t.id + '"></a>';
+        li.firstChild.textContent = t.querySelector('h2').textContent;
+        toc.appendChild(li);
+      });
+      var current = 'all';
+      function apply(f) {
+        current = f;
+        Array.prototype.forEach.call(document.querySelectorAll('.chips [role=radio]'), function (b) {
+          b.setAttribute('aria-checked', String(b.dataset.f === f));
+        });
+        topics.forEach(function (t, i) {
+          var show = f === 'all' || t.dataset.roles.split(' ').indexOf(f) >= 0;
+          t.hidden = !show;
+          toc.children[i].hidden = !show;
+          var link = t.querySelector('[data-try]');
+          if (link) {
+            var role = f === 'all' ? 'homeroom' : f;
+            if (t.id === 'sec-first') link.href = 'demo/?role=new';
+            else link.href = 'demo/?role=' + role + (t.dataset.page && t.dataset.page !== 'home' ? '&page=' + t.dataset.page : '');
+          }
+        });
+        try { localStorage.setItem('tw-guide-role', f); } catch (e) { /* 略過 */ }
+      }
+      Array.prototype.forEach.call(document.querySelectorAll('.chips [role=radio]'), function (b) {
+        b.addEventListener('click', function () { apply(b.dataset.f); });
+      });
+      var saved = null;
+      try { saved = localStorage.getItem('tw-guide-role'); } catch (e) { /* 略過 */ }
+      apply(saved && /^(all|homeroom|subject|admin)$/.test(saved) ? saved : 'all');
+
+      if ('IntersectionObserver' in window) {
+        var links = toc.querySelectorAll('a');
+        var io = new IntersectionObserver(function (entries) {
+          entries.forEach(function (e) {
+            if (!e.isIntersecting) return;
+            Array.prototype.forEach.call(links, function (a) { a.classList.toggle('on', a.getAttribute('href') === '#' + e.target.id); });
+          });
+        }, { rootMargin: '-80px 0px -70% 0px' });
+        topics.forEach(function (t) { io.observe(t); });
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -43,7 +43,14 @@
 
 7. 把 `site/index.html` 裡的 `{{TEMPLATE_COPY_URL}}` 換成上面的連結。
 
-## 二、發布說明頁（GitHub Pages）
+## 二、發布教學網站（Netlify）
+
+1. 改過 `src/` 之後先執行 `npm run build:site`，更新 `site/code/`（安裝頁的複製檔案）與 `site/demo/`（試玩版）。
+2. 到 <https://app.netlify.com/drop>，把整個 `site` 資料夾拖進去即可上線。之後更新也是重新拖一次。
+3. 如果 Netlify 連結 GitHub 儲存庫，專案根目錄的 `netlify.toml` 已設定 publish 資料夾為 `site`，不需要建置指令。
+4. `site/_headers` 讓程式檔以 UTF-8 文字提供，請保留。
+
+## 二之二、改用 GitHub Pages
 
 1. 把專案推到 GitHub。
 2. 儲存庫 Settings → Pages → Source 選 **GitHub Actions**。專案已附 `.github/workflows/pages.yml`，推送到 `main` 且 `site/` 有變動時會自動發布（也可以在 Actions 頁手動執行）。
@@ -61,7 +68,7 @@
    npm run smoke
    ```
 
-2. 更新版本號：`src/Setup.gs` 的 `APP_VERSION`，以及 `site/index.html` 頁尾。
+2. 更新版本號：`src/Setup.gs` 的 `APP_VERSION`、`package.json` 的 `version`，以及 `site/` 各頁的頁首與頁尾（搜尋 `v1.1.0`）；然後執行 `npm run build:site`。
 3. 推送到範本：
 
    ```bash

@@ -3,7 +3,10 @@
  */
 
 var SCHEMA_VERSION = 1;
-var APP_VERSION = 'v1.0.0';
+var APP_VERSION = 'v1.1.0';
+var APP_CREDIT = '原創：萬城多學與AI協作';
+var APP_LICENSE = 'CC BY-NC-SA 4.0';
+var APP_LICENSE_URL = 'https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh-hant';
 var ROLES = ['homeroom', 'subject', 'admin'];
 var ROLE_LABEL = { homeroom: '導師', subject: '科任', admin: '行政' };
 
@@ -164,6 +167,8 @@ function showGuide() {
 // ---- 使用說明工作表 ----
 var GUIDE_LINES = [
   '教師工作台 ' + APP_VERSION,
+  APP_CREDIT + '｜授權：' + APP_LICENSE + '（姓名標示－非商業性－相同方式分享）',
+  APP_LICENSE_URL,
   '',
   '【第一次安裝】',
   '1. 上方選單「擴充功能」→「Apps Script」。',
