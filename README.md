@@ -1,6 +1,6 @@
 # 教師工作台
 
-**v1.1.0**｜原創：萬城多學與AI協作｜授權：[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh-hant)（姓名標示－非商業性－相同方式分享，見 [LICENSE](LICENSE)）
+**v1.8.0**｜原創：萬城多學與AI協作｜授權：[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh-hant)（姓名標示－非商業性－相同方式分享，見 [LICENSE](LICENSE)）
 
 給導師、科任教師與行政人員使用的 **Google Apps Script 網頁應用程式**：
 

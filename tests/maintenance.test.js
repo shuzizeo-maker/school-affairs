@@ -14,7 +14,7 @@ test('initSchema creates 使用說明 sheet with version', () => {
   const { ss } = setup();
   const g = ss.getSheetByName('使用說明');
   assert.ok(g);
-  assert.ok(g.rows.flat().some((v) => String(v).includes('v1.1.0')));
+  assert.ok(g.rows.flat().some((v) => String(v).includes('v1.8.0')));
 });
 
 test('healthCheck on fresh data reports ok', () => {

@@ -35,6 +35,16 @@ async function startServer() {
   };
 }
 
+async function suppressDailyNotice(page) {
+  await page.addInitScript(() => {
+    try {
+      const d = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+      localStorage.setItem('tw.dailyNotice', d);
+      localStorage.setItem('tw.cheerDate', d);
+    } catch (e) { /* ignore */ }
+  });
+}
+
 async function openApp(server, opts = {}) {
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: opts.viewport || { width: 1280, height: 860 } });
@@ -42,8 +52,17 @@ async function openApp(server, opts = {}) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('dialog', (d) => d.accept());
+  if (!opts.notice || !opts.cheer) {
+    await page.addInitScript((o) => {
+      try {
+        const d = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+        if (!o.notice) localStorage.setItem('tw.dailyNotice', d);
+        if (!o.cheer) localStorage.setItem('tw.cheerDate', d);
+      } catch (e) { /* ignore */ }
+    }, { notice: !!opts.notice, cheer: !!opts.cheer });
+  }
   await page.goto(server.url);
   return { browser, page, errors };
 }
 
-module.exports = { startServer, openApp };
+module.exports = { startServer, openApp, suppressDailyNotice };

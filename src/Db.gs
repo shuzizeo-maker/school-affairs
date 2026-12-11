@@ -16,7 +16,7 @@ var SCHEMA = {
   records: ['id', 'unitId', 'date', 'targetType', 'studentIds', 'status', 'followUpDate', 'tagId',
     'title', 'content', 'points', 'parentVisible', 'createdAt', 'updatedAt'],
   todos: ['id', 'title', 'content', 'dueDate', 'dueTime', 'priority', 'category', 'unitId',
-    'done', 'doneAt', 'createdAt'],
+    'done', 'doneAt', 'createdAt', 'area', 'attachments'],
 };
 
 var BOOL_COLS = { archived: 1, done: 1, parentVisible: 1 };

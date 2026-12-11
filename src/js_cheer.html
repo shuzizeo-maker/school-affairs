@@ -1,0 +1,39 @@
+<script>
+/* ===== 每日鼓勵卡：每天第一次開啟時跳出，之後才是今日提醒 ===== */
+function cheerEnabled() { return storeGet('cheerOff') !== '1'; }
+
+function openCheer(onClose) {
+  var today = todayLocal();
+  var c = cheerFor(today);
+  var m = MASCOTS[c.mascot];
+  var body = h('<div class="cheer-card">' +
+    '<div class="cheer-top"><span class="cheer-date"></span><span class="cheer-mate"></span></div>' +
+    '<div class="cheer-art">' + mascotSvg(c.mascot) + '</div>' +
+    '<blockquote class="cheer-quote"><p></p><footer></footer></blockquote></div>');
+  body.style.background = 'linear-gradient(150deg, ' + m.bg[0] + ', ' + m.bg[1] + ')';
+  $('.cheer-date', body).textContent = fmtDateZh(today) + '・今日鼓勵';
+  $('.cheer-mate', body).textContent = '今天陪你的是' + m.name;
+  $('.cheer-quote p', body).textContent = c.t;
+  $('.cheer-quote footer', body).textContent = '—— ' + c.w;
+  var hour = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Taipei', hour: 'numeric', hour12: false }).format(new Date()));
+  var hello = hour < 11 ? '早安' : hour < 18 ? '午安' : '晚安';
+  openModal({
+    title: hello + '，給你滿滿的正能量', body: body,
+    actions: [{ label: '今天也一起加油！', cls: 'primary' }],
+  });
+  $('#modal').classList.add('cheer-modal');
+  $('#modal').addEventListener('close', function once() {
+    $('#modal').removeEventListener('close', once);
+    $('#modal').classList.remove('cheer-modal');
+    if (onClose) setTimeout(onClose, 0);
+  });
+}
+
+/** 每天第一次開啟：先顯示鼓勵卡，關閉後再執行 next（例如今日提醒）。 */
+function maybeDailyCheer(next) {
+  var today = todayLocal();
+  if (!cheerEnabled() || storeGet('cheerDate') === today) { if (next) next(); return; }
+  storeSet('cheerDate', today);
+  openCheer(next);
+}
+</script>

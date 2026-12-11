@@ -15,7 +15,7 @@ test('bootstrap on empty spreadsheet returns profile null and creates all tables
   const b = plain(ctx.api_bootstrap());
   assert.equal(b.profile, null);
   assert.deepEqual(b.units, []);
-  assert.equal(b.schemaVersion, 1);
+  assert.equal(b.schemaVersion, 3);
   for (const t of Object.keys(ctx.SCHEMA)) assert.ok(ss.getSheetByName(t), 'missing ' + t);
 });
 

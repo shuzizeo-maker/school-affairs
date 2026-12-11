@@ -49,7 +49,7 @@ test('checking todo moves it to 已完成紀錄 and restore puts it back', async
   await server.reset({ seed: true });
   const { browser, page } = await openApp(server);
   try {
-    await page.getByRole('checkbox', { name: '完成：繳交段考成績' }).check();
+    await page.getByRole('checkbox', { name: '完成：繳交段考成績' }).click();
     await page.getByRole('checkbox', { name: '完成：繳交段考成績' }).waitFor({ state: 'detached' });
     await page.locator('.main-nav').getByRole('button', { name: '記事' }).click();
     await page.getByRole('tab', { name: '已完成紀錄' }).click();

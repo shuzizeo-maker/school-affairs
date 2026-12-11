@@ -6,6 +6,23 @@
   var uuid = 0;
   var notAvailable = function () { throw new Error('試玩版不提供這個功能，安裝正式版後就能使用。'); };
   var menu = { addItem: function () { return menu; }, addToUi: function () {} };
+  // 示範用 Google 日曆（相對於今天）
+  var today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  var at = function (n, hm) { var t = new Date(today + 'T' + (hm || '00:00') + ':00+08:00'); return new Date(t.getTime() + n * 86400000); };
+  var ev = function (id, title, s, e, allDay, loc) {
+    return { getId: function () { return id; }, getTitle: function () { return title; }, getStartTime: function () { return s; },
+      getEndTime: function () { return e; }, isAllDayEvent: function () { return !!allDay; }, getLocation: function () { return loc || ''; } };
+  };
+  var cal = function (id, name, color, events) {
+    return { getId: function () { return id; }, getName: function () { return name; }, getColor: function () { return color; },
+      getEvents: function (s, e) { return events.filter(function (x) { return x.getStartTime() < e && x.getEndTime() > s; }); } };
+  };
+  var CALS = [
+    cal('me@gmail.com', '我的日曆', '#039BE5', [ev('p1', '看牙醫', at(0, '16:00'), at(0, '17:00'), false, '仁愛診所'), ev('p2', '【急】繳房屋稅', at(2), at(3), true)]),
+    cal('family@group.calendar.google.com', '家庭', '#E67C73', [ev('f1', '女兒鋼琴發表會', at(4, '19:00'), at(4, '21:00'), false, '文化中心')]),
+    cal('school@group.calendar.google.com', '學校行事曆', '#0B8043', [ev('s1', '【重要】校務會議', at(1, '13:30'), at(1, '15:00')), ev('s2', '期末考', at(5), at(6), true)]),
+    cal('zh.taiwan#holiday@group.v.calendar.google.com', '台灣的節慶假日', '#7986CB', []),
+  ];
   window.__DEMO_GLOBALS = {
     SpreadsheetApp: {
       getActive: function () { return ss; }, getActiveSpreadsheet: function () { return ss; },
@@ -17,9 +34,13 @@
     DocumentApp: { create: notAvailable },
     DriveApp: { getFoldersByName: notAvailable, createFolder: notAvailable, getFileById: notAvailable },
     MimeType: { PDF: 'application/pdf' },
-    ScriptApp: { getOAuthToken: notAvailable },
+    ScriptApp: { getOAuthToken: notAvailable, getService: function () { return { getUrl: function () { return ''; } }; } },
     UrlFetchApp: { fetch: notAvailable },
     HtmlService: {},
+    CalendarApp: {
+      getAllCalendars: function () { return CALS; },
+      getCalendarById: function (id) { return CALS.filter(function (c) { return c.getId() === id; })[0] || null; },
+    },
   };
 })();
 /*__BACKEND__*/
@@ -28,7 +49,7 @@
   var params = new URLSearchParams(location.search);
   var role = params.get('role') || 'homeroom';
   var startPage = params.get('page') || '';
-  var BLOCKED = { api_exportRecords: 1, api_exportParentSheet: 1, api_backup: 1, api_importFromSpreadsheet: 1 };
+  var BLOCKED = { api_exportRecords: 1, api_exportParentSheet: 1, api_backup: 1, api_importFromSpreadsheet: 1, api_uploadAttachment: 1 };
 
   var ROSTER_A = ['陳志明', '林春嬌', '黃家豪', '張雅婷', '李怡君', '王冠宇', '吳宗翰', '劉佳穎', '蔡承恩', '楊詩涵', '許柏翰', '鄭欣妤'];
   var ROSTER_B = ['謝俊傑', '郭思妤', '洪子晴', '曾宇軒', '邱品妍', '廖建宏', '賴雅雯', '周彥廷', '徐心怡', '蘇睿哲'];
@@ -36,10 +57,32 @@
   var tag = function (unitId, name) { return G.api_listTags(unitId).filter(function (t) { return t.name === name; })[0].id; };
   var tpl = function (unitId, name) { return G.api_listTemplates(unitId).filter(function (t) { return t.name === name; })[0].content; };
 
+  /** 個人生活記事與過去幾週的完成紀錄，讓「每週完成率」有資料可看。 */
+  function seedPersonal(d) {
+    G.api_saveTodo({ title: '帶小孩打流感疫苗', dueDate: d(0), priority: 'important', area: 'personal' });
+    G.api_saveTodo({ title: '繳信用卡費', dueDate: d(1), priority: 'urgent', area: 'personal' });
+    G.api_saveTodo({ title: '週末回爸媽家吃飯', dueDate: d(3), area: 'personal' });
+    [[-7, 'personal', 1], [-8, 'work', 1], [-9, 'work', 0], [-14, 'personal', 0], [-15, 'work', 1], [-16, 'work', 1], [-21, 'work', 1], [-22, 'personal', 1]]
+      .forEach(function (x, i) {
+        var t = G.api_saveTodo({ title: (x[1] === 'work' ? '過去的工作 ' : '過去的個人事 ') + (i + 1), dueDate: d(x[0]), area: x[1] });
+        if (x[2]) G.api_setTodoDone(t.id, true);
+      });
+  }
+
+  function seedCalendars() {
+    G.api_saveCalendars([
+      { id: 'me@gmail.com', area: 'personal', priority: 'normal' },
+      { id: 'family@group.calendar.google.com', area: 'personal', priority: 'important' },
+      { id: 'school@group.calendar.google.com', area: 'work', priority: 'important' },
+    ]);
+  }
+
   function seed() {
     G.api_bootstrap();
     if (role === 'new') return;
     var today = G.todayTaipei(), d = function (n) { return G.addDays(today, n); };
+    seedPersonal(d);
+    seedCalendars();
     if (role === 'admin') {
       G.api_setupProfile({ displayName: '示範組長', school: '示範國中', role: 'admin' });
       var au = G.api_listUnits(false)[0];
@@ -98,7 +141,7 @@
           setTimeout(function () {
             var result;
             try {
-              if (BLOCKED[fn]) throw new Error('試玩版不提供匯出、備份與匯入，安裝正式版後就能使用。');
+              if (BLOCKED[fn]) throw new Error('試玩版不提供匯出、備份、匯入與附件上傳，安裝正式版後就能使用。');
               if (typeof G[fn] !== 'function') throw new Error('找不到功能：' + fn);
               result = clone(G[fn].apply(null, args));
             } catch (e) {

@@ -11,7 +11,8 @@ const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
 const SRC = path.join(ROOT, 'src');
-const OUT = path.join(ROOT, 'dist', 'gas');
+// 可用環境變數 TW_GAS_OUT 指定輸出資料夾（測試平行執行時避免互相覆蓋）
+const OUT = process.env.TW_GAS_OUT || path.join(ROOT, 'dist', 'gas');
 const GS_ORDER = ['Db', 'Logic', 'Setup', 'Export', 'Code'];
 
 const setup = fs.readFileSync(path.join(SRC, 'Setup.gs'), 'utf8');

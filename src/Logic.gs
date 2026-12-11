@@ -25,6 +25,101 @@ function splitIds(s) {
   return String(s).split(',').map(function (x) { return x.trim(); }).filter(function (x) { return x; });
 }
 
+/** 記事分類：只有 'personal' 是個人生活，其餘（含舊資料的空白）都視為工作。 */
+function todoArea(t) {
+  return t && t.area === 'personal' ? 'personal' : 'work';
+}
+
+/** 該日所在週的週一（yyyy-MM-dd）。 */
+function weekStart(dateStr) {
+  var p = dateStr.split('-');
+  var dow = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])).getUTCDay(); // 0=週日
+  return addDays(dateStr, -((dow + 6) % 7));
+}
+
+/**
+ * 每週完成率：以「到期日落在該週」的記事為母數，分工作／個人生活。
+ * 回傳最近 weeks 週（舊到新）：[{weekStart, weekEnd, work, personal, all}]，
+ * 每項為 {due, done, onTime, rate}；rate 為 0～100 的整數，沒有到期記事時為 null。
+ */
+function buildWeeklyCompletion(o) {
+  var weeks = o.weeks || 8;
+  var thisWeek = weekStart(o.today);
+  var first = addDays(thisWeek, -7 * (weeks - 1));
+  var empty = function () { return { due: 0, done: 0, onTime: 0, rate: null }; };
+  var out = [];
+  for (var i = 0; i < weeks; i++) {
+    var ws = addDays(first, 7 * i);
+    out.push({ weekStart: ws, weekEnd: addDays(ws, 6), work: empty(), personal: empty(), all: empty() });
+  }
+  (o.todos || []).forEach(function (t) {
+    if (!t.dueDate || t.dueDate < first || t.dueDate > addDays(thisWeek, 6)) return;
+    var w = out[Math.floor((Date.parse(weekStart(t.dueDate)) - Date.parse(first)) / 604800000)];
+    var onTime = t.done && String(t.doneAt).slice(0, 10) <= t.dueDate;
+    [w[todoArea(t)], w.all].forEach(function (b) {
+      b.due++;
+      if (t.done) b.done++;
+      if (onTime) b.onTime++;
+    });
+  });
+  out.forEach(function (w) {
+    [w.work, w.personal, w.all].forEach(function (b) { b.rate = b.due ? Math.round(b.done / b.due * 100) : null; });
+  });
+  return out;
+}
+
+/** 記事附件：試算表中存成 JSON 文字，讀出時轉成陣列；格式不對就當作沒有附件。 */
+function parseAttachments(s) {
+  if (!s) return [];
+  try {
+    var a = JSON.parse(s);
+    return Array.isArray(a) ? a : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+/** 日曆事件的等級：標題有【急】／【急件】→ 急件，【重要】→ 重要，否則用該日曆的預設等級。 */
+function eventPriority(title, def) {
+  var t = String(title || '');
+  if (/[【\[]\s*急件?\s*[】\]]/.test(t)) return 'urgent';
+  if (/[【\[]\s*重要\s*[】\]]/.test(t)) return 'important';
+  return def === 'urgent' || def === 'important' ? def : 'normal';
+}
+
+/**
+ * 跑馬燈：未來 7 天（含今天）的記事（含逾期）、追蹤事項與日曆事件，依日期、時間排序。
+ * events 需已整理成 {kind:'event', id, title, date, time, priority, area, source, location, link}。
+ */
+function buildMarquee(o) {
+  var today = o.today, last = addDays(today, 6);
+  var unitMap = indexById_(o.units), stuMap = indexById_(o.students);
+  var items = [];
+  (o.todos || []).forEach(function (t) {
+    if (t.done || !t.dueDate || t.dueDate > last) return;
+    items.push({ kind: 'todo', id: t.id, title: t.title, date: t.dueDate, time: t.dueTime || '', priority: PRIORITY_INFO_KEYS_[t.priority] ? t.priority : 'normal',
+      area: todoArea(t), overdue: t.dueDate < today, source: '記事', location: '', link: '' });
+  });
+  (o.records || []).forEach(function (r) {
+    if (r.status !== 'followup' || !r.followUpDate || r.followUpDate > last) return;
+    var who = splitIds(r.studentIds).map(function (id) { return stuMap[id] ? stuMap[id].name : ''; }).filter(String).join('、');
+    items.push({ kind: 'followup', id: r.id, title: '追蹤：' + r.title, date: r.followUpDate, time: '', priority: 'important', area: 'work',
+      overdue: r.followUpDate < today, source: (unitMap[r.unitId] ? unitMap[r.unitId].name : '') + (who ? ' ' + who : ''), location: '', link: '' });
+  });
+  (o.events || []).forEach(function (e) {
+    if (e.date < today || e.date > last) return;
+    e.overdue = false;
+    items.push(e);
+  });
+  items.sort(function (a, b) {
+    if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+    if (a.time !== b.time) return a.time < b.time ? -1 : 1;
+    return PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority];
+  });
+  return { today: today, items: items };
+}
+var PRIORITY_INFO_KEYS_ = { urgent: 1, important: 1, normal: 1 };
+
 function indexById_(arr) {
   var m = {};
   (arr || []).forEach(function (x) { m[x.id] = x; });
@@ -54,7 +149,7 @@ function buildReminders(o) {
   (o.todos || []).forEach(function (t) {
     if (t.done || !t.dueDate) return;
     items.push({
-      kind: 'todo', id: t.id, title: t.title, content: t.content || '', date: t.dueDate, time: t.dueTime || '',
+      kind: 'todo', area: todoArea(t), attachments: parseAttachments(t.attachments), id: t.id, title: t.title, content: t.content || '', date: t.dueDate, time: t.dueTime || '',
       priority: t.priority || 'normal', category: t.category || '', unitId: t.unitId || '',
       unitName: t.unitId && unitMap[t.unitId] ? unitMap[t.unitId].name : '', studentNames: [],
     });
@@ -62,7 +157,7 @@ function buildReminders(o) {
   (o.records || []).forEach(function (r) {
     if (r.status !== 'followup' || !r.followUpDate) return;
     items.push({
-      kind: 'followup', id: r.id, title: r.title, content: '', date: r.followUpDate, time: '',
+      kind: 'followup', area: 'work', id: r.id, title: r.title, content: '', date: r.followUpDate, time: '',
       priority: null, category: '', unitId: r.unitId,
       unitName: unitMap[r.unitId] ? unitMap[r.unitId].name : '',
       studentNames: splitIds(r.studentIds).map(function (id) { return stuMap[id] ? stuMap[id].name : '（已刪除學生）'; }),

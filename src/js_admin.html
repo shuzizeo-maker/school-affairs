@@ -257,6 +257,20 @@ App.pages.settings = async function (view) {
     '<label class="field"><span>身分</span><select id="pf-role" aria-label="身分">' +
     ['homeroom', 'subject', 'admin'].map(function (r) { return '<option value="' + r + '">' + ROLE_INFO[r].label + '</option>'; }).join('') + '</select></label></div>' +
     '<div class="row" style="margin-top:12px"><span class="spacer"></span><button type="button" class="btn primary" id="pf-save">儲存個人資料</button></div></section>' +
+    '<section class="card"><div class="row"><h2 style="margin:0">外觀</h2><span class="spacer"></span>' +
+    '<button type="button" class="btn sm" id="ap-open">變更外觀</button></div>' +
+    '<p class="muted" id="ap-summary" style="margin:8px 0 0"></p></section>' +
+    '<section class="card" id="desktop-card"><h2>桌面 App：不用開瀏覽器，點桌面圖示就能用</h2>' +
+    '<p class="muted" style="margin-top:0">用 Chrome 或 Edge 把系統「安裝」到桌面，之後會在獨立視窗開啟，沒有網址列和分頁，也能釘選到工作列。登入和更新都沿用瀏覽器，不需要另外安裝軟體。</p>' +
+    '<div class="row" style="margin-bottom:12px"><input type="text" id="app-url" readonly aria-label="系統網址" style="flex:1;min-width:0">' +
+    '<button type="button" class="btn sm" id="app-url-copy">複製網址</button></div>' +
+    '<div class="tabs" role="tablist" aria-label="瀏覽器" id="desk-tabs"></div><div role="tabpanel" id="desk-panel" class="desk-steps"></div></section>' +
+    '<section class="card"><h2>提醒</h2><label class="row"><input type="checkbox" id="notice-on"> 開啟系統時顯示今日提醒（每天一次，這台裝置）</label>' +
+    '<label class="row" style="margin-top:6px"><input type="checkbox" id="mq-on" aria-label="顯示最近 7 天提醒跑馬燈"> 在頂部顯示最近 7 天提醒跑馬燈（這台裝置）</label>' +
+    '<label class="row" style="margin-top:6px"><input type="checkbox" id="cheer-on" aria-label="開啟系統時顯示每日鼓勵卡"> 開啟系統時顯示每日鼓勵卡（每天一次，這台裝置）</label></section>' +
+    '<section class="card" id="cal-card"><h2>Google 日曆</h2>' +
+    '<p class="muted" style="margin-top:0">把你 Google 帳號裡的日曆（個人、家庭、學校行事曆…）加進跑馬燈。只會讀取，不會修改你的日曆。勾選要顯示的日曆，並設定它屬於工作或個人、預設等級。</p>' +
+    '<button type="button" class="btn" id="cal-load">載入我的日曆</button><div id="cal-list" style="margin-top:12px"></div></section>' +
     '<div id="unit-settings"></div>' +
     '<section class="card"><h2>資料維護</h2>' +
     '<div class="maint"><div><strong>資料健康檢查</strong><p class="muted small">檢查工作表與欄位是否完整，必要時可一鍵修復。</p></div>' +
@@ -267,6 +281,34 @@ App.pages.settings = async function (view) {
     '<input type="url" id="im-url" aria-label="舊版試算表網址" placeholder="https://docs.google.com/spreadsheets/d/…"></div>' +
     '<button type="button" class="btn" id="im-run">匯入</button></div>' +
     '<p class="muted small" style="margin-bottom:0">教師工作台 ' + esc(App.state.appVersion || '') + '・所有資料都存在你自己的 Google 試算表中。</p></section>';
+  var apSummary = function () {
+    var a = App.state.appearance || DEFAULT_APPEARANCE;
+    $('#ap-summary').textContent = '版型：' + (a.theme === 'random' ? '隨機（目前是' + THEMES[resolveTheme('random')].name + '）' : THEMES[a.theme].name) +
+      '｜字型：' + FONTS[a.font].name + '｜字體大小：' + SIZES[a.size].name;
+  };
+  apSummary();
+  renderDesktopCard();
+  $('#cheer-on').checked = cheerEnabled();
+  $('#cheer-on').onchange = function () {
+    storeSet('cheerOff', this.checked ? '0' : '1');
+    toast(this.checked ? '已開啟每日鼓勵卡' : '已關閉每日鼓勵卡');
+  };
+  $('#mq-on').checked = marqueeOn();
+  $('#mq-on').onchange = function () {
+    storeSet('marqueeOff', this.checked ? '0' : '1');
+    if (this.checked) refreshMarquee(); else $('#marquee').hidden = true;
+  };
+  renderCalendarCard($('#cal-card'));
+  $('#notice-on').checked = noticeEnabled();
+  $('#notice-on').setAttribute('aria-label', '開啟系統時顯示今日提醒');
+  $('#notice-on').onchange = function () {
+    storeSet('noticeOff', this.checked ? '0' : '1');
+    toast(this.checked ? '已開啟每日提醒' : '已關閉每日提醒');
+  };
+  $('#ap-open').onclick = function () {
+    openAppearance();
+    $('#modal').addEventListener('close', function once() { $('#modal').removeEventListener('close', once); if ($('#ap-summary')) apSummary(); });
+  };
   $('#pf-name').value = p.displayName; $('#pf-school').value = p.school; $('#pf-role').value = p.role;
   $('#pf-save').onclick = async function () {
     var patch = { displayName: $('#pf-name').value, school: $('#pf-school').value, role: $('#pf-role').value };
@@ -311,6 +353,67 @@ App.pages.settings = async function (view) {
   };
   if (unit) renderUnitSettings($('#unit-settings'), unit);
 };
+
+var DESKTOP_STEPS = {
+  Chrome: [
+    '用 Chrome 打開上面的系統網址（建議用只登入一個 Google 帳號的 Chrome 使用者）。',
+    '按右上角「⋮」→「投放、儲存及分享」→「建立捷徑…」。（舊版 Chrome 在「更多工具」→「建立捷徑」）',
+    '名稱改成「教師工作台」，<strong>勾選「在視窗中開啟」</strong>，按「建立」。',
+    '桌面和開始功能表會出現圖示。在工作列的圖示上按右鍵 →「釘選到工作列」，之後一鍵就能開。',
+  ],
+  Edge: [
+    '用 Edge 打開上面的系統網址。',
+    '按右上角「…」→「應用程式」→「將此網站安裝為應用程式」。',
+    '名稱填「教師工作台」，按「安裝」。',
+    '安裝完成的視窗會詢問是否「釘選到工作列」「建立桌面捷徑」，都勾選後按「允許」。',
+  ],
+  'Mac Safari': [
+    '用 Safari（macOS Sonoma 14 以上）打開上面的系統網址。',
+    '選單列按「檔案」→「加入 Dock」。',
+    '名稱填「教師工作台」，按「加入」。之後從 Dock 或「應用程式」資料夾就能開啟。',
+    'Mac 上用 Chrome 也可以，步驟和 Chrome 分頁相同，圖示會放在「Chrome 應用程式」資料夾。',
+  ],
+  '手機': [
+    'iPhone／iPad：用 Safari 打開系統網址，按下方「分享」按鈕 →「加入主畫面」→「加入」。',
+    'Android：用 Chrome 打開系統網址，按右上角「⋮」→「加到主畫面」→「新增」。',
+    '之後從主畫面的圖示開啟。第一次可能要再登入一次 Google 帳號。',
+  ],
+};
+
+function renderDesktopCard() {
+  var tabs = $('#desk-tabs'), panel = $('#desk-panel');
+  if (!tabs) return;
+  var names = Object.keys(DESKTOP_STEPS);
+  var guess = /Edg\//.test(navigator.userAgent) ? 'Edge' : /iPhone|iPad|Android/.test(navigator.userAgent) ? '手機'
+    : /Macintosh/.test(navigator.userAgent) && !/Chrome\//.test(navigator.userAgent) ? 'Mac Safari' : 'Chrome';
+  var show = function (name) {
+    $all('[role=tab]', tabs).forEach(function (b) { b.setAttribute('aria-selected', String(b.dataset.name === name)); });
+    panel.setAttribute('aria-label', name + ' 的步驟');
+    panel.innerHTML = '<ol>' + DESKTOP_STEPS[name].map(function (s) { return '<li>' + s + '</li>'; }).join('') + '</ol>' +
+      '<p class="muted small" style="margin:6px 0 0">如果出現白畫面或「無法開啟檔案」，通常是瀏覽器同時登入多個 Google 帳號；請改用只登入一個帳號的瀏覽器使用者再建立一次。</p>';
+  };
+  names.forEach(function (n) {
+    var b = h('<button type="button" role="tab"></button>');
+    b.textContent = n;
+    b.dataset.name = n;
+    b.onclick = function () { show(n); };
+    tabs.appendChild(b);
+  });
+  show(guess);
+  call('api_getAppUrl').then(function (url) {
+    var input = $('#app-url');
+    if (!input) return;
+    input.value = url || '';
+    if (!url) input.placeholder = '尚未部署：請先在 Apps Script 按「部署」';
+  });
+  $('#app-url-copy').onclick = function () {
+    var input = $('#app-url');
+    var fallback = function () { input.focus(); input.select(); toast('已選取網址，請按 Ctrl+C（Mac 是 ⌘+C）複製'); };
+    try {
+      navigator.clipboard.writeText(input.value).then(function () { toast('已複製系統網址'); }, fallback);
+    } catch (e) { fallback(); }
+  };
+}
 
 function renderUnitSettings(root, unit) {
   Promise.all([call('api_listTags', unit.id), call('api_listTemplates', unit.id), call('api_listPointItems', unit.id)]).then(function (r) {

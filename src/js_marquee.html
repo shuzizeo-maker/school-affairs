@@ -1,0 +1,119 @@
+<script>
+/* ===== 跑馬燈：最近 7 天的記事、追蹤事項與 Google 日曆行程 ===== */
+function marqueeOn() { return storeGet('marqueeOff') !== '1'; }
+
+function mqDateLabel(date, today) {
+  if (date < today) return '';
+  if (date === today) return '今天';
+  if (date === addDaysLocal(today, 1)) return '明天';
+  return fmtDateZh(date);
+}
+
+function mqItemHtml(it, today, dup) {
+  var p = PRIORITY_INFO[it.priority] ? it.priority : 'normal';
+  var when = it.overdue ? '<b class="mq-late">逾期 ' + fmtDateZh(it.date) + '</b>' : '<b>' + mqDateLabel(it.date, today) + '</b>';
+  var inner = '<span class="mq-dot" aria-hidden="true"></span>' + when + (it.time ? ' ' + esc(it.time) : '') +
+    ' <span class="mq-title">' + esc(it.title) + '</span>' +
+    '<span class="mq-tag ' + it.area + '">' + (it.area === 'personal' ? '個人' : '工作') + '</span>' +
+    '<span class="mq-pri">' + PRIORITY_INFO[p].label + '</span>' +
+    (it.source && it.kind === 'event' ? '<small>' + esc(it.source) + (it.location ? '・' + esc(it.location) : '') + '</small>' : '');
+  var attrs = ' class="mq-item p-' + p + '" data-kind="' + it.kind + '" data-id="' + esc(it.id) + '"' + (dup ? ' tabindex="-1"' : '');
+  if (it.kind === 'event') return '<a' + attrs + ' href="' + esc(it.link) + '" target="_blank" rel="noopener">' + inner + '</a>';
+  return '<button type="button"' + attrs + '>' + inner + '</button>';
+}
+
+function renderMarquee(m) {
+  var el = $('#marquee');
+  if (!el) return;
+  if (!marqueeOn()) { el.hidden = true; return; }
+  el.hidden = false;
+  var warn = m.calendarError ? '<span class="mq-warn" title="' + esc(m.calendarError) + '">⚠ 日曆暫時讀不到</span>' : '';
+  if (!m.items.length) {
+    el.innerHTML = '<div class="mq-inner"><span class="mq-label">最近 7 天</span>' + warn + '<span class="mq-empty">沒有待辦事項與行程</span></div>';
+    return;
+  }
+  var set = function (dup) { return m.items.map(function (it) { return mqItemHtml(it, m.today, dup); }).join(''); };
+  el.innerHTML = '<div class="mq-inner"><span class="mq-label">最近 7 天</span>' +
+    '<span class="mq-legend" aria-hidden="true"><i class="p-urgent"></i>急件<i class="p-important"></i>重要<i class="p-normal"></i>普通</span>' + warn +
+    '<div class="mq-viewport"><div class="mq-track"><div class="mq-set">' + set(false) + '</div><div class="mq-set mq-dup" aria-hidden="true">' + set(true) + '</div></div></div>' +
+    '<button type="button" class="mq-pause" aria-label="暫停跑馬燈" aria-pressed="false">❚❚</button></div>';
+  $('.mq-track', el).style.animationDuration = Math.max(24, m.items.length * 7) + 's';
+  var pause = $('.mq-pause', el);
+  pause.onclick = function () {
+    var paused = el.classList.toggle('paused');
+    pause.setAttribute('aria-pressed', String(paused));
+    pause.setAttribute('aria-label', paused ? '繼續跑馬燈' : '暫停跑馬燈');
+    pause.textContent = paused ? '▶' : '❚❚';
+  };
+  $all('button.mq-item', el).forEach(function (b) {
+    b.onclick = function () {
+      var after = function () { if (App.state.page === 'home') go('home'); else refreshMarquee(); };
+      if (b.dataset.kind === 'followup') { if (App.openRecord) App.openRecord(b.dataset.id); return; }
+      call('api_listTodos', { done: false }).then(function (list) {
+        var t = list.filter(function (x) { return x.id === b.dataset.id; })[0];
+        if (t) openTodoEditor(t, after);
+      });
+    };
+  });
+}
+
+function refreshMarquee() {
+  var el = $('#marquee');
+  if (!el) return;
+  if (!marqueeOn()) { el.hidden = true; return; }
+  call('api_getMarquee').then(renderMarquee, function () { /* 錯誤已提示 */ });
+}
+
+/* ---- 設定頁：選擇要顯示的 Google 日曆 ---- */
+function renderCalendarCard(card) {
+  var list = $('#cal-list', card);
+  $('#cal-load', card).onclick = async function () {
+    this.disabled = true;
+    list.innerHTML = '<p class="muted">讀取日曆中…</p>';
+    try {
+      var cals = await call('api_listCalendars');
+      if (!cals.length) { list.innerHTML = '<p class="muted">這個 Google 帳號沒有任何日曆。</p>'; return; }
+      list.innerHTML = '<div class="cal-rows">' + cals.map(function (c) {
+        return '<div class="cal-row" data-id="' + esc(c.id) + '">' +
+          '<label class="cal-pick"><input type="checkbox"' + (c.selected ? ' checked' : '') + ' aria-label="顯示：' + esc(c.name) + '">' +
+          '<span class="cal-swatch" style="background:' + esc(c.color) + '"></span><span class="cal-name">' + esc(c.name) + '</span></label>' +
+          '<select aria-label="分類：' + esc(c.name) + '"><option value="personal">個人</option><option value="work">工作</option></select>' +
+          '<select aria-label="預設等級：' + esc(c.name) + '"><option value="normal">普通</option><option value="important">重要</option><option value="urgent">急件</option></select></div>';
+      }).join('') + '</div>' +
+        '<p class="muted small">標題有【急】或【急件】的行程會顯示為急件，有【重要】會顯示為重要；其他依各日曆的預設等級。</p>' +
+        '<div class="row"><span class="spacer"></span><button type="button" class="btn primary" id="cal-save">儲存日曆設定</button></div>';
+      $all('.cal-row', list).forEach(function (row, i) {
+        var sels = $all('select', row);
+        sels[0].value = cals[i].area;
+        sels[1].value = cals[i].priority;
+      });
+      $('#cal-save', list).onclick = async function () {
+        var chosen = $all('.cal-row', list).filter(function (row) { return $('input', row).checked; }).map(function (row) {
+          var sels = $all('select', row);
+          return { id: row.dataset.id, area: sels[0].value, priority: sels[1].value };
+        });
+        this.disabled = true;
+        try {
+          await call('api_saveCalendars', chosen);
+          toast('已儲存日曆設定（顯示 ' + chosen.length + ' 個日曆）');
+          refreshMarquee();
+        } finally { this.disabled = false; }
+      };
+    } catch (e) {
+      list.innerHTML = '<div class="banner" style="background:var(--danger-soft)"><p class="error-text" style="margin:0 0 8px"></p>' +
+        '<ol style="margin:0;padding-left:20px"><li>如果曾經授權過但沒勾「查看你的日曆」：到 https://myaccount.google.com/connections 移除「教師工作台」的存取權，再做下面的步驟，授權畫面記得按「全選」。</li><li>打開 Apps Script 編輯器，點左側的 <code>appsscript.json</code>，確認裡面有 <code>calendar.readonly</code> 這一行；沒有的話，從安裝教學重新複製 appsscript.json 貼上並存檔。</li>' +
+        '<li>上方函式選單選 <code>testCalendar</code>，按「執行」，依畫面允許「查看你的日曆」。下方「執行記錄」出現「✅ 成功讀到…個日曆」就代表可以了。</li>' +
+        '<li>「部署 → 管理部署作業 → 編輯 → 版本：新版本 → 部署」，再回到這裡重新整理。</li></ol></div>';
+      var msg = (e && e.message) || '讀不到日曆。';
+      var errEl = $('.error-text', list);
+      var url = (msg.match(/https:\/\/script\.google\.com\/\S+/) || [])[0];
+      errEl.textContent = url ? msg.replace(url, '') : msg;
+      if (url) {
+        var a = h('<a class="btn primary sm" target="_blank" rel="noopener" style="margin-left:6px">開啟授權連結</a>');
+        a.href = url;
+        errEl.appendChild(a);
+      }
+    } finally { this.disabled = false; }
+  };
+}
+</script>

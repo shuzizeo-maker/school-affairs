@@ -56,6 +56,14 @@
 2. 儲存庫 Settings → Pages → Source 選 **GitHub Actions**。專案已附 `.github/workflows/pages.yml`，推送到 `main` 且 `site/` 有變動時會自動發布（也可以在 Actions 頁手動執行）。
 3. 想改放 Cloudflare Pages：建立專案時，「Build output directory」填 `site`，不需要建置指令。
 
+## 二之三、系統圖示（桌面 App 用）
+
+教學網站上線後，把 `src/Setup.gs` 的 `APP_ICON_URL` 填成 `https://school-affairs-teaching.netlify.app/app-icon-192.png（目前已設定）`，執行 `npm run build:site` 再發布。老師把系統做成桌面 App 時，就會用這個圖示；留空則使用 Google 預設圖示。
+
+## 二之四、校徽
+
+`site/school-logo-*.png` 是校徽，`src/Setup.gs` 的 `APP_LOGO_URL` 指向網站上的 `school-logo-192.png`，顯示在系統頂部列與歡迎畫面；桌面 App 圖示 `site/app-icon-*.png` 是白色圓角底加校徽。其他學校使用時，換掉這些圖片（或把 `APP_LOGO_URL` 改成自己學校的圖片網址、留空則顯示預設圖示），再執行 `npm run build:site`。
+
 ## 三、發布新版
 
 1. 修改程式後先跑測試：

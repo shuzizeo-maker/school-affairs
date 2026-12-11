@@ -24,7 +24,8 @@ fs.copyFileSync(path.join(DIST, 'appsscript.json'), path.join(CODE, 'appsscript.
 
 // ---- 試玩版 ----
 const scriptSafe = (s) => s.replace(/<\/script/gi, '<\\/script');
-const codeGs = fs.readFileSync(path.join(DIST, 'Code.gs'), 'utf8');
+const codeGs = fs.readFileSync(path.join(DIST, 'Code.gs'), 'utf8')
+  .replace(/(var APP_LOGO_URL = ')[^']*(')/, '$1../school-logo-192.png$2');
 const apiNames = Array.from(new Set((codeGs.match(/^function (api_\w+)\s*\(/gm) || []).map((m) => m.slice(9).replace(/\s*\($/, ''))));
 const exported = apiNames.concat(['todayTaipei', 'addDays']);
 const fakeSheets = fs.readFileSync(path.join(ROOT, 'tests', 'helpers', 'fake-sheets.js'), 'utf8');
@@ -33,10 +34,10 @@ const runtime = fs.readFileSync(path.join(__dirname, 'demo-runtime.js'), 'utf8')
 const backend =
   '(function () {\n' +
   '  var G = window.__DEMO_GLOBALS;\n' +
-  '  window.__GAS = (function (SpreadsheetApp, Utilities, LockService, Session, DocumentApp, DriveApp, MimeType, ScriptApp, UrlFetchApp, HtmlService) {\n' +
+  '  window.__GAS = (function (SpreadsheetApp, Utilities, LockService, Session, DocumentApp, DriveApp, MimeType, ScriptApp, UrlFetchApp, HtmlService, CalendarApp) {\n' +
   codeGs + '\n' +
   '    return {' + exported.map((n) => n + ': ' + n).join(', ') + '};\n' +
-  '  })(G.SpreadsheetApp, G.Utilities, G.LockService, G.Session, G.DocumentApp, G.DriveApp, G.MimeType, G.ScriptApp, G.UrlFetchApp, G.HtmlService);\n' +
+  '  })(G.SpreadsheetApp, G.Utilities, G.LockService, G.Session, G.DocumentApp, G.DriveApp, G.MimeType, G.ScriptApp, G.UrlFetchApp, G.HtmlService, G.CalendarApp);\n' +
   '})();\n';
 
 const [runtimeHead, runtimeTail] = runtime.split('/*__BACKEND__*/');

@@ -12,7 +12,7 @@ function api_bootstrap() {
   return withLock(function () {
     initSchema();
     return { profile: getProfile_(), units: api_listUnits(false), schemaVersion: SCHEMA_VERSION, appVersion: APP_VERSION,
-      credit: APP_CREDIT, license: APP_LICENSE, licenseUrl: APP_LICENSE_URL };
+      credit: APP_CREDIT, license: APP_LICENSE, licenseUrl: APP_LICENSE_URL, appearance: getAppearance_(), logoUrl: APP_LOGO_URL };
   });
 }
 
@@ -43,6 +43,18 @@ function api_updateProfile(patch) {
     });
     if (patch.role === 'admin') ensureAdminUnit_();
     return getProfile_();
+  });
+}
+
+function api_saveAppearance(a) {
+  if (APPEARANCE.themes.indexOf(a.theme) < 0) throw new Error('沒有這個版型');
+  if (APPEARANCE.fonts.indexOf(a.font) < 0) throw new Error('沒有這個字型');
+  if (APPEARANCE.sizes.indexOf(a.size) < 0) throw new Error('沒有這個字體大小');
+  return withLock(function () {
+    metaSet_('appearanceTheme', a.theme);
+    metaSet_('appearanceFont', a.font);
+    metaSet_('appearanceSize', a.size);
+    return getAppearance_();
   });
 }
 
@@ -440,11 +452,16 @@ function api_saveTodo(t) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) throw new Error('請選擇到期日期');
   if (dueTime && !/^([01]\d|2[0-3]):[0-5]\d$/.test(dueTime)) throw new Error('時間格式錯誤，請使用 HH:mm');
   var priority = PRIORITY_RANK[t.priority] !== undefined && t.priority !== 'followup' ? t.priority : 'normal';
-  var category = TODO_CATEGORIES.indexOf(t.category) >= 0 ? t.category : '';
+  var area = str_(t.area) || 'work';
+  if (area !== 'work' && area !== 'personal') throw new Error('分類必須是「工作」或「個人生活」');
+  var personal = area === 'personal';
+  var category = !personal && TODO_CATEGORIES.indexOf(t.category) >= 0 ? t.category : '';
   var data = {
     title: title, content: String(t.content || ''), dueDate: dueDate, dueTime: dueTime,
-    priority: priority, category: category, unitId: str_(t.unitId),
+    priority: priority, category: category, unitId: personal ? '' : str_(t.unitId), area: area,
   };
+  if (Array.isArray(t.attachments)) data.attachments = JSON.stringify(sanitizeAttachments_(t.attachments));
+  else if (!t.id) data.attachments = '[]';
   return withLock(function () {
     if (t.id) {
       if (!dbGet('todos', t.id)) throw new Error('找不到這則記事');
@@ -465,13 +482,66 @@ function api_setTodoDone(id, done) {
 }
 
 function api_deleteTodo(id) {
-  return withLock(function () { return dbDelete('todos', id); });
+  return withLock(function () {
+    var t = dbGet('todos', id);
+    if (t) trashFiles_(parseAttachments(t.attachments).map(function (a) { return a.id; }));
+    return dbDelete('todos', id);
+  });
+}
+
+// ---- 記事附件（存在使用者雲端硬碟的「教師工作台附件」資料夾） ----
+var ATTACH_FOLDER = '教師工作台附件';
+var ATTACH_MAX_BYTES = 10 * 1024 * 1024;
+
+function attachFolder_() {
+  var it = DriveApp.getFoldersByName(ATTACH_FOLDER);
+  return it.hasNext() ? it.next() : DriveApp.createFolder(ATTACH_FOLDER);
+}
+
+function sanitizeAttachments_(list) {
+  return (list || []).filter(function (a) {
+    return a && typeof a === 'object' && str_(a.id) && str_(a.name) && /^https:\/\//.test(str_(a.url));
+  }).map(function (a) {
+    return { id: str_(a.id), name: str_(a.name), url: str_(a.url), mime: str_(a.mime), size: Number(a.size) || 0 };
+  });
+}
+
+function trashFiles_(ids) {
+  (ids || []).forEach(function (id) {
+    try { DriveApp.getFileById(id).setTrashed(true); } catch (e) { /* 檔案已不存在 */ }
+  });
+}
+
+/** 上傳一個附件（base64），回傳 {id, name, url, mime, size}。單檔上限 10 MB。 */
+function api_uploadAttachment(o) {
+  var name = str_(o && o.name);
+  if (!name) throw new Error('請提供檔名');
+  var b64 = String((o && o.base64) || '');
+  if (!b64) throw new Error('檔案是空的');
+  if (b64.length > Math.ceil(ATTACH_MAX_BYTES / 3) * 4 + 4) throw new Error('檔案超過 10 MB，請壓縮後再上傳，或直接放在雲端硬碟再貼連結');
+  var bytes = Utilities.base64Decode(b64);
+  if (!bytes.length) throw new Error('檔案是空的');
+  if (bytes.length > ATTACH_MAX_BYTES) throw new Error('檔案超過 10 MB，請壓縮後再上傳，或直接放在雲端硬碟再貼連結');
+  var mime = str_(o.mimeType) || 'application/octet-stream';
+  var file = attachFolder_().createFile(Utilities.newBlob(bytes, mime, name));
+  return { id: file.getId(), name: name, url: file.getUrl(), mime: mime, size: bytes.length };
+}
+
+/** 丟棄上傳後沒有使用的附件（例如新增記事時按取消，或從記事中移除）。 */
+function api_discardAttachments(ids) {
+  trashFiles_(ids);
+  return true;
 }
 
 function attachUnitNames_(todos) {
   var units = {};
   dbAll('units').forEach(function (u) { units[u.id] = u.name; });
-  return todos.map(function (t) { t.unitName = units[t.unitId] || ''; return t; });
+  return todos.map(function (t) {
+    t.unitName = units[t.unitId] || '';
+    t.area = todoArea(t);
+    t.attachments = parseAttachments(t.attachments);
+    return t;
+  });
 }
 
 /** 未完成：依到期日、優先等級、時間排序；已完成：依完成時間新到舊。 */
@@ -485,6 +555,7 @@ function api_listTodos(f) {
     if (f.to && d > f.to) return false;
     if (f.category && t.category !== f.category) return false;
     if (f.priority && t.priority !== f.priority) return false;
+    if (f.area && todoArea(t) !== f.area) return false;
     return true;
   });
   if (wantDone) {
@@ -501,15 +572,22 @@ function api_listTodos(f) {
   return attachUnitNames_(list);
 }
 
+function api_getTodoWeekly() {
+  return buildWeeklyCompletion({ todos: dbAll('todos'), today: todayTaipei(), weeks: 8 });
+}
+
 // ---- 首頁 ----
 function api_getHome() {
-  return buildReminders({
-    todos: dbAll('todos'),
+  var todos = dbAll('todos');
+  var home = buildReminders({
+    todos: todos,
     records: dbAll('records'),
     units: dbAll('units'),
     students: dbAll('students'),
     today: todayTaipei(),
   });
+  home.week = buildWeeklyCompletion({ todos: todos, today: home.today, weeks: 1 })[0];
+  return home;
 }
 
 // ---- 維護 ----
@@ -527,9 +605,11 @@ function api_backup() {
 
 // ---- 網頁應用程式進入點 ----
 function doGet() {
-  return HtmlService.createTemplateFromFile('index').evaluate()
+  var out = HtmlService.createTemplateFromFile('index').evaluate()
     .setTitle('教師工作台')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+  if (APP_ICON_URL) out.setFaviconUrl(APP_ICON_URL);
+  return out;
 }
 
 function include(name) {
@@ -540,4 +620,138 @@ function api_getRecord(id) {
   var r = dbGet('records', id);
   if (!r) throw new Error('找不到這筆紀錄');
   return enrichRecords_([r])[0];
+}
+
+/** 系統（網頁應用程式）的網址，給「做成桌面 App」使用；尚未部署時回傳空字串。 */
+function api_getAppUrl() {
+  var url = '';
+  try { url = ScriptApp.getService().getUrl() || ''; } catch (e) { url = ''; }
+  return String(url);
+}
+
+// ---- Google 日曆（唯讀）與跑馬燈 ----
+function calSettings_() {
+  try {
+    var s = JSON.parse(metaAll_().calendars || '{}');
+    return s && typeof s === 'object' ? s : {};
+  } catch (e) {
+    return {};
+  }
+}
+
+/** 把 Google 回傳的錯誤轉成老師看得懂的說明，並保留原始訊息方便排查。 */
+function calendarErrorText_(e) {
+  var msg = String((e && e.message) || e);
+  if (/permission|authoriz|scope|權限|授權/i.test(msg)) {
+    return '尚未取得讀取日曆的權限。請確認 Apps Script 專案裡的 appsscript.json 已換成新版（裡面要有 calendar.readonly 這一行），' +
+      '再到 Apps Script 編輯器選擇 testCalendar 按「執行」，依畫面允許「查看你的日曆」。（Google 的訊息：' + msg + '）';
+  }
+  return '讀取 Google 日曆時發生錯誤：' + msg;
+}
+
+var CAL_SCOPE = 'https://www.googleapis.com/auth/calendar.readonly';
+
+/**
+ * Google 新版授權畫面可以只勾選部分權限；沒勾「查看你的日曆」時，
+ * 這裡會偵測到並回傳授權連結，讓老師直接補授權。
+ */
+function checkCalendarGrant_() {
+  if (typeof ScriptApp.getAuthorizationInfo !== 'function') return;
+  var info;
+  try { info = ScriptApp.getAuthorizationInfo(ScriptApp.AuthMode.FULL, [CAL_SCOPE]); } catch (e) { return; }
+  if (info.getAuthorizationStatus() === ScriptApp.AuthorizationStatus.REQUIRED) {
+    throw new Error('尚未授權讀取日曆：Google 授權畫面上「查看你的日曆」沒有被勾選。請打開這個授權連結，按「全選」後繼續，再回來重新整理：' +
+      info.getAuthorizationUrl());
+  }
+}
+
+function allCalendars_() {
+  checkCalendarGrant_();
+  try {
+    return CalendarApp.getAllCalendars();
+  } catch (e) {
+    throw new Error(calendarErrorText_(e));
+  }
+}
+
+/** 在 Apps Script 編輯器執行：檢查能不能讀取 Google 日曆，結果寫在「執行記錄」。 */
+function testCalendar() {
+  // 明確要求日曆權限：如果先前沒勾選，編輯器會重新跳出授權畫面
+  if (typeof ScriptApp.requireScopes === 'function') ScriptApp.requireScopes(ScriptApp.AuthMode.FULL, [CAL_SCOPE]);
+  try {
+    var cals = CalendarApp.getAllCalendars();
+    var text = '✅ 成功讀到 ' + cals.length + ' 個日曆：' + cals.map(function (c) { return c.getName(); }).join('、') +
+      '。回到教師工作台重新整理，就能在「設定 → Google 日曆」選擇要顯示的日曆。';
+    Logger.log(text);
+    return text;
+  } catch (e) {
+    var why = calendarErrorText_(e);
+    Logger.log('❌ ' + why);
+    throw new Error(why);
+  }
+}
+
+function api_listCalendars() {
+  var s = calSettings_();
+  return allCalendars_().map(function (c) {
+    var id = c.getId(), st = s[id];
+    return { id: id, name: c.getName(), color: c.getColor(), selected: !!st,
+      area: st ? st.area : 'personal', priority: st ? st.priority : 'normal' };
+  });
+}
+
+/** 儲存要顯示的日曆：[{id, area: 'work'|'personal', priority: 'urgent'|'important'|'normal'}] */
+function api_saveCalendars(list) {
+  var ids = {};
+  allCalendars_().forEach(function (c) { ids[c.getId()] = 1; });
+  var out = {};
+  (list || []).forEach(function (c) {
+    if (!ids[c.id]) throw new Error('找不到這個日曆，請重新載入日曆清單');
+    if (c.area !== 'work' && c.area !== 'personal') throw new Error('日曆分類必須是「工作」或「個人」');
+    if (['urgent', 'important', 'normal'].indexOf(c.priority) < 0) throw new Error('日曆的預設等級必須是急件、重要或普通');
+    out[c.id] = { area: c.area, priority: c.priority };
+  });
+  withLock(function () { metaSet_('calendars', JSON.stringify(out)); });
+  return api_listCalendars();
+}
+
+function calendarEvents_(today) {
+  var s = calSettings_();
+  var ids = Object.keys(s);
+  if (!ids.length) return [];
+  checkCalendarGrant_();
+  var start = new Date(today + 'T00:00:00+08:00');
+  var end = new Date(addDays(today, 7) + 'T00:00:00+08:00');
+  var out = [];
+  ids.forEach(function (id) {
+    var cal = CalendarApp.getCalendarById(id);
+    if (!cal) return;
+    var name = cal.getName();
+    cal.getEvents(start, end).forEach(function (ev) {
+      var st = ev.getStartTime();
+      var date = Utilities.formatDate(st, TZ, 'yyyy-MM-dd');
+      if (date < today) date = today; // 跨日進行中的活動顯示在今天
+      var p = date.split('-');
+      out.push({
+        kind: 'event', id: String(ev.getId()), title: ev.getTitle(), date: date,
+        time: ev.isAllDayEvent() ? '' : Utilities.formatDate(st, TZ, 'HH:mm'),
+        priority: eventPriority(ev.getTitle(), s[id].priority), area: s[id].area, source: name,
+        location: ev.getLocation() || '', link: 'https://calendar.google.com/calendar/r/day/' + p[0] + '/' + Number(p[1]) + '/' + Number(p[2]),
+      });
+    });
+  });
+  return out;
+}
+
+function api_getMarquee() {
+  var today = todayTaipei();
+  var events = [], calendarError = '';
+  try {
+    events = calendarEvents_(today);
+  } catch (e) {
+    calendarError = '無法讀取 Google 日曆，請到「設定 → Google 日曆」重新連結（' + e.message + '）';
+  }
+  var m = buildMarquee({ todos: dbAll('todos'), records: dbAll('records'), units: dbAll('units'), students: dbAll('students'), events: events, today: today });
+  m.calendarError = calendarError;
+  return m;
 }

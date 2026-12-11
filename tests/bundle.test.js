@@ -7,10 +7,12 @@ const { execFileSync } = require('child_process');
 const { createGasEnv } = require('./helpers/gas-env');
 
 const ROOT = path.join(__dirname, '..');
-const DIST = path.join(ROOT, 'dist', 'gas');
+const os = require('os');
+const DIST = fs.mkdtempSync(path.join(os.tmpdir(), 'tw-bundle-'));
+const build = () => execFileSync(process.execPath, [path.join(ROOT, 'dev', 'build-gas.js')], { env: Object.assign({}, process.env, { TW_GAS_OUT: DIST }) });
 
 test('build-gas produces exactly Code.gs, index.html and appsscript.json', () => {
-  execFileSync(process.execPath, [path.join(ROOT, 'dev', 'build-gas.js')]);
+  build();
   assert.deepEqual(fs.readdirSync(DIST).sort(), ['Code.gs', 'appsscript.json', 'index.html']);
   const html = fs.readFileSync(path.join(DIST, 'index.html'), 'utf8');
   assert.ok(!html.includes('<?'), 'no template tags left');
@@ -20,7 +22,7 @@ test('build-gas produces exactly Code.gs, index.html and appsscript.json', () =>
 });
 
 test('bundled Code.gs runs the whole backend on its own', () => {
-  execFileSync(process.execPath, [path.join(ROOT, 'dev', 'build-gas.js')]);
+  build();
   const { ctx } = createGasEnv({ today: '2026-11-26', files: [path.join(DIST, 'Code.gs')] });
   ctx.api_bootstrap();
   ctx.api_setupProfile({ displayName: '王老師', role: 'homeroom' });

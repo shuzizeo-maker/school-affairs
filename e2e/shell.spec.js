@@ -99,12 +99,30 @@ test('footer shows version, credit and CC license on wizard and app', async () =
   try {
     const foot = page.locator('.app-footer');
     await foot.waitFor();
-    for (const s of ['v1.1.0', '原創：萬城多學與AI協作', 'CC BY-NC-SA 4.0']) assert.match(await foot.innerText(), new RegExp(s));
+    for (const s of ['v1.8.0', '原創：萬城多學與AI協作', 'CC BY-NC-SA 4.0']) assert.match(await foot.innerText(), new RegExp(s));
     await page.getByLabel('顯示名稱').fill('測試');
     await page.getByRole('button', { name: /行政/ }).click();
     await page.getByRole('button', { name: '開始使用' }).click();
     await page.locator('.main-nav').waitFor();
     assert.match(await page.locator('.app-footer').innerText(), /萬城多學/);
     assert.equal(await page.locator('.app-footer a[href*="creativecommons.org/licenses/by-nc-sa/4.0"]').count(), 1);
+  } finally { await browser.close(); }
+});
+
+test('top bar shows the school emblem, and falls back to the default mark when it cannot load', async () => {
+  await server.reset({ seed: true });
+  const { browser, page } = await openApp(server);
+  try {
+    await page.locator('.main-nav').waitFor();
+    const logo = page.locator('.brand img[alt="校徽"]');
+    assert.equal(await logo.count(), 1);
+    assert.match(await logo.getAttribute('src'), /school-logo-192\.png$/);
+    // 這個測試環境連不到 netlify.app，圖片會載入失敗 → 應改顯示預設圖示
+    await page.waitForFunction(() => {
+      const img = document.querySelector('.brand img');
+      return img && img.complete && (img.naturalWidth > 0 || img.hidden);
+    });
+    const ok = await page.evaluate(() => { const i = document.querySelector('.brand img'); return i.naturalWidth > 0 || (i.hidden && !document.querySelector('.brand .brand-mark').hidden); });
+    assert.ok(ok);
   } finally { await browser.close(); }
 });

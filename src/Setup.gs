@@ -2,12 +2,35 @@
  * Setup.gs — 初始化、身分預設值、個人資料、班級（單位）管理的內部函式。
  */
 
-var SCHEMA_VERSION = 1;
-var APP_VERSION = 'v1.1.0';
+var SCHEMA_VERSION = 3; // v2：todos 新增 area；v3：todos 新增 attachments（JSON）
+var APP_VERSION = 'v1.8.0';
 var APP_CREDIT = '原創：萬城多學與AI協作';
+// 系統圖示（做成桌面 App 時使用）：填入教學網站上 app-icon-192.png 的完整網址，例如 https://你的網站.netlify.app/app-icon-192.png
+var APP_ICON_URL = 'https://school-affairs-teaching.netlify.app/app-icon-192.png';
+// 校徽（顯示在系統頂部列）。其他學校使用時，換成自己學校校徽圖片的網址；留空則顯示預設圖示。
+var APP_LOGO_URL = 'https://school-affairs-teaching.netlify.app/school-logo-192.png';
 var APP_LICENSE = 'CC BY-NC-SA 4.0';
 var APP_LICENSE_URL = 'https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh-hant';
 var ROLES = ['homeroom', 'subject', 'admin'];
+
+/** 外觀選項（須與前端 client_lib 的 THEMES／FONTS／SIZES 一致）。 */
+var APPEARANCE = {
+  themes: ['celadon', 'sky', 'sakura', 'lavender', 'forest', 'sunset', 'ocean', 'milktea', 'morandi', 'candy', 'retro',
+    'notebook', 'contrast', 'night', 'chalkboard', 'ink', 'grape', 'random'],
+  fonts: ['system', 'noto-sans', 'noto-serif', 'wenkai', 'iansui', 'goround', 'chiron-hei', 'chiron-sung', 'cactus', 'huninn'],
+  sizes: ['s', 'm', 'l', 'xl', 'xxl'],
+};
+var APPEARANCE_DEFAULT = { theme: 'celadon', font: 'noto-sans', size: 'm' };
+
+function getAppearance_() {
+  var m = metaAll_();
+  var pick = function (key, list, def) { return list.indexOf(m[key]) >= 0 ? m[key] : def; };
+  return {
+    theme: pick('appearanceTheme', APPEARANCE.themes, APPEARANCE_DEFAULT.theme),
+    font: pick('appearanceFont', APPEARANCE.fonts, APPEARANCE_DEFAULT.font),
+    size: pick('appearanceSize', APPEARANCE.sizes, APPEARANCE_DEFAULT.size),
+  };
+}
 var ROLE_LABEL = { homeroom: '導師', subject: '科任', admin: '行政' };
 
 var CLASS_POINT_ITEMS = [
@@ -94,10 +117,30 @@ function currentRole_() {
 /** 建立所有工作表並寫入版本（可重複執行）。 */
 function initSchema() {
   Object.keys(SCHEMA).forEach(dbEnsureTable);
+  migrateHeaders_();
   var m = metaAll_();
-  if (!m.schemaVersion) metaSet_('schemaVersion', String(SCHEMA_VERSION));
+  if (!m.schemaVersion || Number(m.schemaVersion) < SCHEMA_VERSION) metaSet_('schemaVersion', String(SCHEMA_VERSION));
   if (!m.createdAt) metaSet_('createdAt', nowTaipei());
   if (typeof ensureGuideSheet === 'function') ensureGuideSheet();
+}
+
+/** 舊版工作表缺少新欄位時（標題列是新欄位清單的前段），補上缺少的欄位標題，既有資料不動。 */
+function migrateHeaders_() {
+  var ss = SpreadsheetApp.getActive();
+  Object.keys(SCHEMA).forEach(function (name) {
+    var cols = SCHEMA[name];
+    var sheet = ss.getSheetByName(name);
+    if (!sheet) return;
+    var width = Math.max(sheet.getLastColumn(), 1);
+    var head = sheet.getRange(1, 1, 1, width).getValues()[0].map(function (h) { return String(h).trim(); })
+      .filter(function (h) { return h !== ''; });
+    if (head.length >= cols.length) return;
+    var isPrefix = head.every(function (h, i) { return h === cols[i]; });
+    if (!isPrefix) return;
+    var missing = cols.slice(head.length);
+    sheet.getRange(1, head.length + 1, sheet.getMaxRows(), missing.length).setNumberFormat('@');
+    sheet.getRange(1, head.length + 1, 1, missing.length).setValues([missing]);
+  });
 }
 
 // ---- 單位（班級） ----
@@ -276,7 +319,8 @@ function importFrom_(url) {
   if (!metaSheet) throw new Error('這不是教師工作台的試算表（缺少 _meta 工作表）');
   var meta = {};
   readSheetObjects_(metaSheet, SCHEMA._meta).forEach(function (r) { meta[r.key] = r.value; });
-  if (String(meta.schemaVersion) !== String(SCHEMA_VERSION)) {
+  var srcVersion = Number(meta.schemaVersion);
+  if (!(srcVersion >= 1 && srcVersion <= SCHEMA_VERSION)) {
     throw new Error('不支援的資料版本：' + (meta.schemaVersion || '未知') + '（目前支援 ' + SCHEMA_VERSION + '）');
   }
   var b = backup_();

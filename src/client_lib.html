@@ -67,4 +67,112 @@ function escapeHtml(s) {
   return String(s === undefined || s === null ? '' : s)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
+// ===== 外觀：版型、字型、字體大小 =====
+var LIGHT_BASE = {
+  danger: '#C62828', 'danger-soft': '#FDECEC', urgent: '#D32F2F', important: '#E8710A', normal: '#607D8B',
+  followup: '#6D4AC2', personal: '#C2477F', 'personal-soft': '#FBE6EF',
+  shadow: '0 1px 2px rgba(20, 30, 50, .06), 0 6px 20px rgba(20, 30, 50, .07)', radius: '14px', pattern: 'none',
+};
+var DARK_BASE = {
+  danger: '#F26B6B', 'danger-soft': '#3A1E1E', urgent: '#FF6B6B', important: '#FFA24D', normal: '#93A8B3',
+  followup: '#A88BFA', personal: '#F08BB8', 'personal-soft': '#3A1F2C',
+  shadow: '0 1px 2px rgba(0, 0, 0, .45), 0 6px 20px rgba(0, 0, 0, .25)', radius: '14px', pattern: 'none',
+};
+function theme_(name, scheme, vars) {
+  var base = scheme === 'dark' ? DARK_BASE : LIGHT_BASE, out = {};
+  for (var k in base) out[k] = base[k];
+  for (var j in vars) out[j] = vars[j];
+  return { name: name, scheme: scheme, vars: out };
+}
+var THEMES = {
+  celadon: { name: '青瓷（預設）', scheme: 'auto', vars: {} },
+  sky: theme_('晴空', 'light', { bg: '#EEF4FB', surface: '#FFFFFF', 'surface-2': '#E4EDF8', border: '#D3DFEE', text: '#14243A', muted: '#4E6079',
+    primary: '#1F63C6', 'primary-ink': '#FFFFFF', 'primary-soft': '#E0ECFB', 'topbar-bg': 'linear-gradient(120deg, #1F63C6, #3A8DE0)', 'topbar-ink': '#FFFFFF', 'topbar-muted': '#DCE9FA' }),
+  sakura: theme_('櫻花', 'light', { bg: '#FBF1F4', surface: '#FFFFFF', 'surface-2': '#F8E6EC', border: '#EED5DE', text: '#3A1A26', muted: '#77505E',
+    primary: '#B8325F', 'primary-ink': '#FFFFFF', 'primary-soft': '#FBE3EC', 'topbar-bg': 'linear-gradient(120deg, #B8325F, #E0789E)', 'topbar-ink': '#FFFFFF', 'topbar-muted': '#FCE4EC' }),
+  lavender: theme_('薰衣草', 'light', { bg: '#F3F0FA', surface: '#FFFFFF', 'surface-2': '#EAE4F6', border: '#DCD3EE', text: '#241B3A', muted: '#5E5478',
+    primary: '#6544C2', 'primary-ink': '#FFFFFF', 'primary-soft': '#ECE5FB', 'topbar-bg': 'linear-gradient(120deg, #5B3CB8, #9071E3)', 'topbar-ink': '#FFFFFF', 'topbar-muted': '#E9E1FB' }),
+  forest: theme_('森林', 'light', { bg: '#EEF3EC', surface: '#FFFFFF', 'surface-2': '#E2EBDF', border: '#CFDCCB', text: '#18261A', muted: '#4C5F4E',
+    primary: '#2E7D32', 'primary-ink': '#FFFFFF', 'primary-soft': '#E2F0E1', 'topbar-bg': 'linear-gradient(120deg, #1F4D2B, #2E7D32)', 'topbar-ink': '#FFFFFF', 'topbar-muted': '#D5E8D4' }),
+  sunset: theme_('暖陽', 'light', { bg: '#FFF4EA', surface: '#FFFFFF', 'surface-2': '#FDEAD8', border: '#F3D9C0', text: '#33200F', muted: '#6E5440',
+    primary: '#A8470A', 'primary-ink': '#FFFFFF', 'primary-soft': '#FCE7D4', 'topbar-bg': 'linear-gradient(120deg, #A8470A, #E07B2A)', 'topbar-ink': '#FFFFFF', 'topbar-muted': '#FFE7D1' }),
+  ocean: theme_('海洋', 'light', { bg: '#EAF3F5', surface: '#FFFFFF', 'surface-2': '#DDEDF1', border: '#C8DEE4', text: '#0F2730', muted: '#46616B',
+    primary: '#0B6E8A', 'primary-ink': '#FFFFFF', 'primary-soft': '#DDF0F5', 'topbar-bg': 'linear-gradient(120deg, #0B3C5D, #0B7A99)', 'topbar-ink': '#FFFFFF', 'topbar-muted': '#CFE7EF' }),
+  milktea: theme_('奶茶', 'light', { bg: '#F6F0EA', surface: '#FFFDFB', 'surface-2': '#EFE5DA', border: '#E2D4C5', text: '#2E231B', muted: '#6A5747',
+    primary: '#85563A', 'primary-ink': '#FFFFFF', 'primary-soft': '#F1E4D8', 'topbar-bg': 'linear-gradient(120deg, #7A4E33, #A87A57)', 'topbar-ink': '#FFFFFF', 'topbar-muted': '#F3E4D6' }),
+  morandi: theme_('莫蘭迪', 'light', { bg: '#EFEFEA', surface: '#FAFAF7', 'surface-2': '#E6E6DF', border: '#D6D6CD', text: '#2B2E2A', muted: '#5A5F58',
+    primary: '#4F6B60', 'primary-ink': '#FFFFFF', 'primary-soft': '#E3EBE6', 'topbar-bg': 'linear-gradient(120deg, #56695F, #8A9A90)', 'topbar-ink': '#FFFFFF', 'topbar-muted': '#E6ECE8' }),
+  candy: theme_('糖果', 'light', { bg: '#F5F6FF', surface: '#FFFFFF', 'surface-2': '#EEF0FF', border: '#DDE1F7', text: '#1E1F3A', muted: '#565879',
+    primary: '#C9306A', 'primary-ink': '#FFFFFF', 'primary-soft': '#FCE4EE', 'topbar-bg': 'linear-gradient(100deg, #FFB3C9, #B8C4FF 55%, #A8EAD9)',
+    'topbar-ink': '#1E1F3A', 'topbar-muted': '#3B3D63', radius: '20px' }),
+  retro: theme_('復古', 'light', { bg: '#F3EBDD', surface: '#FFFAF0', 'surface-2': '#EFE3CC', border: '#DCCBA8', text: '#2A2418', muted: '#5F5540',
+    primary: '#1F6F6B', 'primary-ink': '#FFFFFF', 'primary-soft': '#DDEDE9', 'topbar-bg': 'linear-gradient(120deg, #E0A526, #D18A1F)',
+    'topbar-ink': '#2A1F0A', 'topbar-muted': '#4A3A16', radius: '8px' }),
+  notebook: theme_('筆記本', 'light', { bg: '#F7F8FB', surface: '#FFFFFF', 'surface-2': '#EEF1F7', border: '#D9DFEA', text: '#1C2433', muted: '#546077',
+    primary: '#2F5BD3', 'primary-ink': '#FFFFFF', 'primary-soft': '#E4ECFD', 'topbar-bg': '#FFFFFF', 'topbar-ink': '#1C2433', 'topbar-muted': '#546077',
+    radius: '10px', pattern: 'repeating-linear-gradient(180deg, transparent 0, transparent 31px, #E3E8F2 31px, #E3E8F2 32px)' }),
+  contrast: theme_('高對比', 'light', { bg: '#FFFFFF', surface: '#FFFFFF', 'surface-2': '#F0F0F0', border: '#6B6B6B', text: '#000000', muted: '#333333',
+    primary: '#003C99', 'primary-ink': '#FFFFFF', 'primary-soft': '#E0EAFF', 'topbar-bg': '#000000', 'topbar-ink': '#FFFFFF', 'topbar-muted': '#E6E6E6',
+    radius: '6px', shadow: 'none', normal: '#3D5260', urgent: '#B00020', important: '#A84300' }),
+  night: theme_('夜空', 'dark', { bg: '#0E1424', surface: '#161E33', 'surface-2': '#1E2842', border: '#2C3858', text: '#E6ECFA', muted: '#A3B0CC',
+    primary: '#82A8FF', 'primary-ink': '#0B1530', 'primary-soft': '#1F2D52', 'topbar-bg': 'linear-gradient(120deg, #121A31, #26335F)', 'topbar-ink': '#E6ECFA', 'topbar-muted': '#A3B0CC' }),
+  chalkboard: theme_('黑板', 'dark', { bg: '#1C2B22', surface: '#233529', 'surface-2': '#2B4033', border: '#3B5545', text: '#F1F5EE', muted: '#B9C9BC',
+    primary: '#F2D16B', 'primary-ink': '#1C2B22', 'primary-soft': '#3A4A2E', 'topbar-bg': 'linear-gradient(120deg, #15211A, #22382B)', 'topbar-ink': '#F1F5EE', 'topbar-muted': '#B9C9BC', radius: '10px' }),
+  ink: theme_('墨黑', 'dark', { bg: '#0B0B0C', surface: '#151517', 'surface-2': '#1D1D20', border: '#2E2E33', text: '#F2F2F2', muted: '#A9A9B0',
+    primary: '#F5C542', 'primary-ink': '#141414', 'primary-soft': '#2A2618', 'topbar-bg': '#000000', 'topbar-ink': '#F2F2F2', 'topbar-muted': '#A9A9B0' }),
+  grape: theme_('葡萄', 'dark', { bg: '#1A1424', surface: '#231B31', 'surface-2': '#2C2240', border: '#3D3157', text: '#F1EAFB', muted: '#B8A9D1',
+    primary: '#C9A2FF', 'primary-ink': '#1A1024', 'primary-soft': '#362A52', 'topbar-bg': 'linear-gradient(120deg, #2A1D44, #43306B)', 'topbar-ink': '#F1EAFB', 'topbar-muted': '#C9BBE3' }),
+};
+var THEME_KEYS = ['bg', 'surface', 'surface-2', 'border', 'text', 'muted', 'primary', 'primary-ink', 'primary-soft', 'danger', 'danger-soft',
+  'urgent', 'important', 'normal', 'followup', 'personal', 'personal-soft', 'topbar-bg', 'topbar-ink', 'topbar-muted', 'shadow', 'radius', 'pattern'];
+
+var FONTS = {
+  system: { name: '系統預設', stack: 'system-ui, -apple-system, "PingFang TC", "Microsoft JhengHei", sans-serif', gf: '' },
+  'noto-sans': { name: '思源黑體', stack: '"Noto Sans TC", system-ui, "PingFang TC", "Microsoft JhengHei", sans-serif', gf: 'Noto+Sans+TC:wght@400;500;700' },
+  'noto-serif': { name: '思源宋體', stack: '"Noto Serif TC", "PMingLiU", serif', gf: 'Noto+Serif+TC:wght@400;600;700' },
+  wenkai: { name: '霞鶩文楷', stack: '"LXGW WenKai TC", "DFKai-SB", "BiauKai", serif', gf: 'LXGW+WenKai+TC:wght@400;700' },
+  iansui: { name: '芫荽（手寫感）', stack: '"Iansui", "DFKai-SB", serif', gf: 'Iansui' },
+  goround: { name: '昭源甜圓體', stack: '"Chiron GoRound TC", "PingFang TC", sans-serif', gf: 'Chiron+GoRound+TC:wght@400;500;700' },
+  'chiron-hei': { name: '昭源黑體', stack: '"Chiron Hei HK", "PingFang TC", sans-serif', gf: 'Chiron+Hei+HK:wght@400;500;700' },
+  'chiron-sung': { name: '昭源宋體', stack: '"Chiron Sung HK", "PMingLiU", serif', gf: 'Chiron+Sung+HK:wght@400;500;700' },
+  cactus: { name: '仙人掌明體', stack: '"Cactus Classical Serif", "PMingLiU", serif', gf: 'Cactus+Classical+Serif' },
+  huninn: { name: '粉圓體', stack: '"Huninn", "PingFang TC", sans-serif', gf: 'Huninn' },
+};
+var SIZES = {
+  s: { name: '小', pct: '87.5%' },
+  m: { name: '標準', pct: '100%' },
+  l: { name: '大', pct: '112.5%' },
+  xl: { name: '特大', pct: '125%' },
+  xxl: { name: '超大', pct: '140%' },
+};
+
+/** 隨機挑一個版型（不含預設與「隨機」本身，也不會和上次相同）。 */
+function pickRandomTheme(previous) {
+  var ids = Object.keys(THEMES).filter(function (k) { return k !== 'celadon' && k !== previous; });
+  return ids[Math.floor(Math.random() * ids.length)];
+}
+
+/** 套用外觀到整個頁面。theme 為 'random' 時呼叫端要先換成實際的版型 id。 */
+function applyAppearance(a) {
+  var root = document.documentElement;
+  var t = THEMES[a.theme] || THEMES.celadon;
+  THEME_KEYS.forEach(function (k) {
+    if (t.vars[k]) root.style.setProperty('--' + k, t.vars[k]); else root.style.removeProperty('--' + k);
+  });
+  if (t.scheme === 'auto') { root.removeAttribute('data-scheme'); root.style.removeProperty('color-scheme'); }
+  else { root.setAttribute('data-scheme', t.scheme); root.style.setProperty('color-scheme', t.scheme); }
+  root.setAttribute('data-tw-theme', a.theme);
+  var f = FONTS[a.font] || FONTS['noto-sans'];
+  if (f.gf) {
+    var id = 'tw-font-' + a.font;
+    if (!document.getElementById(id)) {
+      var link = document.createElement('link');
+      link.id = id; link.rel = 'stylesheet';
+      link.href = 'https://fonts.googleapis.com/css2?family=' + f.gf + '&display=swap';
+      document.head.appendChild(link);
+    }
+  }
+  root.style.setProperty('--font', f.stack);
+  root.style.fontSize = (SIZES[a.size] || SIZES.m).pct;
+}
 </script>

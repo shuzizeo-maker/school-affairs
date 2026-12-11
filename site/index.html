@@ -8,6 +8,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=JetBrains+Mono:wght@400;600&display=swap">
+  <link rel="icon" type="image/png" sizes="32x32" href="app-icon-32.png">
+  <link rel="apple-touch-icon" href="app-icon-192.png">
   <link rel="stylesheet" href="assets/site.css">
   <style>
     .hero { padding-block: 52px 20px; }
@@ -42,7 +44,7 @@
 </head>
 <body>
   <header class="site-head"><div class="in">
-    <a class="logo" href="./"><i aria-hidden="true">✎</i>教師工作台 <small>v1.1.0</small></a>
+    <a class="logo" href="./"><img src="school-logo-64.png" alt="校徽" width="34" height="34">教師工作台 <small>v1.8.0</small></a>
     <nav class="site-nav" aria-label="網站導覽"><a href="./">首頁</a><a href="demo/?role=homeroom">線上試玩</a><a href="install.html">安裝教學</a><a href="guide.html">使用教學</a></nav>
   </div></header>
 
@@ -51,7 +53,7 @@
       <section class="hero">
         <p class="eyebrow">導師・科任・行政都能用</p>
         <h1>一打開，就知道<em>今天要做什麼</em></h1>
-        <p class="lead">記事提醒分急件、重要、普通三級；班級事務、加扣分、親師溝通紀錄一次記好。免費使用，所有資料都存在你自己的 Google 試算表。</p>
+        <p class="lead">記事提醒分急件、重要、普通三級，工作與個人生活分開管理，還能看每週完成率；每天開啟先送上一張可愛的鼓勵卡、再跳出今日提醒，頂部跑馬燈整合 Google 日曆行程，記事還能附上檔案，還能做成桌面 App；17 種版型、10 種字型、5 種字體大小隨你挑；班級事務、加扣分、親師溝通紀錄一次記好。免費使用，所有資料都存在你自己的 Google 試算表。</p>
         <div class="btn-row">
           <a class="btn primary" href="demo/?role=homeroom">立即線上試玩</a>
           <a class="btn" href="install.html">安裝到我的 Google 帳號</a>
@@ -104,7 +106,8 @@
   </main>
 
   <footer class="site-foot"><div class="in">
-    <span>教師工作台 v1.1.0</span>
+    <img src="school-logo-64.png" alt="校徽" width="28" height="28">
+    <span>教師工作台 v1.8.0</span>
     <span>原創：萬城多學與AI協作</span>
     <span class="cc">授權：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh-hant" rel="license noopener" target="_blank">CC BY-NC-SA 4.0</a>（姓名標示－非商業性－相同方式分享）</span>
   </div></footer>
@@ -113,11 +116,11 @@
   <script>
     (function () {
       var ROLES = {
-        homeroom: { items: ['首頁提醒：逾期、今日、未來 7 天', '班級事務紀錄，處理過程一鍵套用模板', '加扣分自動計算與排行', '親師溝通紀錄單，匯出 PDF／Word', 'CSV 名冊匯入，多班級切換'],
+        homeroom: { items: ['首頁提醒：逾期、今日、未來 7 天', '記事分工作／個人生活，每週完成率', '班級事務紀錄，處理過程一鍵套用模板', '加扣分自動計算與排行', '親師溝通紀錄單，匯出 PDF／Word', 'CSV 名冊匯入，多班級切換'],
           rem: ['繳交段考成績', '收家長日回條', '數學作業連續缺交（703 林春嬌）', '準備班會資料'] },
-        subject: { items: ['多個授課班級一鍵切換', '課堂表現、作業繳交紀錄', '課程進度紀錄模板', '各班加扣分與統計', '記事提醒：出考卷、改作業'],
+        subject: { items: ['多個授課班級一鍵切換', '記事分工作／個人生活，每週完成率', '課堂表現、作業繳交紀錄', '課程進度紀錄模板', '各班加扣分與統計', '記事提醒：出考卷、改作業'],
           rem: ['出第二次段考數學考卷', '批改 801 習作', '習作連續兩次未交（801 張雅婷）', '準備 802 補救教學'] },
-        admin: { items: ['記事提醒：急件、重要、普通', '業務日誌：公文、會議、活動、採購', '會議紀錄、公文追蹤模板', '追蹤事項到期自動出現在首頁', '不需要學生名冊'],
+        admin: { items: ['記事提醒：急件、重要、普通；工作／個人生活分開', '每週完成率統計', '業務日誌：公文、會議、活動、採購', '會議紀錄、公文追蹤模板', '追蹤事項到期自動出現在首頁', '不需要學生名冊'],
           rem: ['函報校外教學計畫', '確認運動會場地借用', '教育局調查表回覆', '行政會報資料上傳'] },
       };
       var tabs = document.querySelectorAll('[role=tab]');

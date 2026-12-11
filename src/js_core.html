@@ -41,6 +41,7 @@ function toast(msg, type) {
 function openModal(opt) {
   var d = $('#modal');
   d.innerHTML = '';
+  d.classList.toggle('wide', !!opt.wide);
   d.appendChild(h('<div class="modal-head"></div>')).textContent = opt.title || '';
   var body = h('<div class="modal-body"></div>');
   if (typeof opt.body === 'string') body.innerHTML = opt.body; else if (opt.body) body.appendChild(opt.body);
@@ -62,6 +63,120 @@ function openModal(opt) {
   d.appendChild(act);
   if (!d.open) d.showModal();
   return { close: close, body: body };
+}
+
+// ---- 校徽：載入失敗時改顯示預設圖示 ----
+function setupLogo(root) {
+  var img = root && $('img[alt="校徽"]', root);
+  if (!img) return;
+  var mark = $('.brand-mark', root);
+  img.onerror = function () { img.hidden = true; if (mark) mark.hidden = false; };
+  img.src = App.state.logoUrl;
+}
+
+// ---- 外觀 ----
+var DEFAULT_APPEARANCE = { theme: 'celadon', font: 'noto-sans', size: 'm' };
+
+/** 「隨機」在每次開啟系統時換一個版型，同一次使用期間保持不變。 */
+function resolveTheme(theme) {
+  if (theme !== 'random') return theme;
+  if (!App.randomTheme) {
+    App.randomTheme = pickRandomTheme(storeGet('lastTheme'));
+    storeSet('lastTheme', App.randomTheme);
+  }
+  return App.randomTheme;
+}
+
+function applyChoice(a) {
+  applyAppearance({ theme: resolveTheme(a.theme), font: a.font, size: a.size });
+}
+
+function openAppearance() {
+  var saved = App.state.appearance || DEFAULT_APPEARANCE;
+  var draft = { theme: saved.theme, font: saved.font, size: saved.size };
+  var keepRandom = App.randomTheme;
+  var done = false;
+  var body = h('<div>' +
+    '<section class="ap-sec"><h3>版型</h3><div class="ap-themes" role="radiogroup" aria-label="版型" id="ap-themes"></div>' +
+    '<p class="ap-note">選了會立即預覽。「隨機」每次開啟系統都會換一個版型。</p></section>' +
+    '<section class="ap-sec"><h3>字型</h3><div class="ap-fonts" role="radiogroup" aria-label="字型" id="ap-fonts"></div></section>' +
+    '<section class="ap-sec"><h3>字體大小</h3><div class="ap-sizes" role="radiogroup" aria-label="字體大小" id="ap-sizes"></div></section></div>');
+  var mark = function (groupId, val, attr) {
+    $all('#' + groupId + ' [role=radio]', body).forEach(function (b) { b.setAttribute('aria-checked', String(b.dataset[attr] === val)); });
+  };
+  var preview = function () { applyChoice(draft); };
+
+  var rnd = h('<button type="button" class="ap-theme ap-random" role="radio" data-theme="random"><span class="ap-mini" aria-hidden="true">🎲</span><span class="nm">隨機（每次開啟換一個）</span></button>');
+  rnd.onclick = function () { draft.theme = 'random'; App.randomTheme = null; mark('ap-themes', 'random', 'theme'); preview(); };
+  $('#ap-themes', body).appendChild(rnd);
+  Object.keys(THEMES).forEach(function (id) {
+    var t = THEMES[id], v = t.vars;
+    var c = function (k, d) { return v[k] || d; };
+    var b = h('<button type="button" class="ap-theme" role="radio"><span class="ap-mini" aria-hidden="true"><i class="bar"></i><i class="c1"></i><i class="c2"></i><i class="dot"></i><i class="dot2"></i></span><span class="nm"></span></button>');
+    b.dataset.theme = id;
+    $('.nm', b).textContent = t.name;
+    $('.ap-mini', b).style.background = c('bg', '#F4F6F5');
+    $('.bar', b).style.background = c('topbar-bg', 'linear-gradient(120deg, #0B6B5C, #12907A)');
+    $('.c1', b).style.background = c('surface', '#FFFFFF');
+    $('.c2', b).style.background = c('surface', '#FFFFFF');
+    $('.dot', b).style.background = c('primary', '#0E7C6B');
+    $('.dot2', b).style.background = c('text', '#1B2624');
+    b.onclick = function () { draft.theme = id; mark('ap-themes', id, 'theme'); preview(); };
+    $('#ap-themes', body).appendChild(b);
+  });
+  mark('ap-themes', draft.theme, 'theme');
+
+  var SAMPLE = '今日待辦 教師工作台 123';
+  Object.keys(FONTS).forEach(function (id) {
+    var f = FONTS[id];
+    if (f.gf && !document.getElementById('tw-fontpv-' + id)) {
+      var link = document.createElement('link');
+      link.id = 'tw-fontpv-' + id; link.rel = 'stylesheet';
+      link.href = 'https://fonts.googleapis.com/css2?family=' + f.gf.split(':')[0] + '&text=' + encodeURIComponent(SAMPLE.replace(/ /g, '')) + '&display=swap';
+      document.head.appendChild(link);
+    }
+    var b = h('<button type="button" class="ap-font" role="radio"><span class="sample"></span><span class="nm"></span></button>');
+    b.dataset.font = id;
+    $('.sample', b).textContent = SAMPLE;
+    $('.sample', b).style.fontFamily = f.stack;
+    $('.nm', b).textContent = f.name;
+    b.setAttribute('aria-label', f.name);
+    b.onclick = function () { draft.font = id; mark('ap-fonts', id, 'font'); preview(); };
+    $('#ap-fonts', body).appendChild(b);
+  });
+  mark('ap-fonts', draft.font, 'font');
+
+  Object.keys(SIZES).forEach(function (id, i) {
+    var b = h('<button type="button" class="ap-size" role="radio"><b>字</b><small></small></button>');
+    b.dataset.size = id;
+    $('b', b).style.fontSize = (14 + i * 3) + 'px';
+    $('small', b).textContent = SIZES[id].name;
+    b.setAttribute('aria-label', SIZES[id].name);
+    b.onclick = function () { draft.size = id; mark('ap-sizes', id, 'size'); preview(); };
+    $('#ap-sizes', body).appendChild(b);
+  });
+  mark('ap-sizes', draft.size, 'size');
+
+  var revert = function () { App.randomTheme = keepRandom; applyChoice(saved); };
+  var m = openModal({
+    title: '外觀設定', body: body, wide: true,
+    actions: [
+      { label: '取消', onClick: function () { done = true; revert(); } },
+      { label: '儲存', cls: 'primary', onClick: function () {
+        return call('api_saveAppearance', draft).then(function (a) {
+          done = true;
+          App.state.appearance = a;
+          storeSet('appearance', JSON.stringify(a));
+          toast('已儲存外觀');
+        });
+      } },
+    ],
+  });
+  $('#modal').addEventListener('close', function once() {
+    $('#modal').removeEventListener('close', once);
+    if (!done) revert();
+  });
+  return m;
 }
 
 function confirmBox(msg, okLabel, danger) {
@@ -113,14 +228,22 @@ function renderShell() {
   app.innerHTML =
     '<header class="topbar"><div class="topbar-inner">' +
     '<div class="topbar-row">' +
-    '<div class="brand"><div class="brand-mark" aria-hidden="true">' +
+    '<div class="brand">' + (App.state.logoUrl ? '<img class="brand-logo" alt="校徽" width="40" height="40">' : '') +
+    '<div class="brand-mark" aria-hidden="true"' + (App.state.logoUrl ? ' hidden' : '') + '>' +
     '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 13h6"/></svg>' +
     '</div><div>教師工作台<small>' + esc(p.displayName) + '・' + esc(ROLE_INFO[p.role].label) + '</small></div></div>' +
-    '<label class="unit-picker" id="unit-picker"><span>目前班級</span><select id="unit-select"></select></label>' +
+    '<div class="top-actions"><label class="unit-picker" id="unit-picker"><span>目前班級</span><select id="unit-select"></select></label>' +
+    '<button type="button" class="appearance-btn" id="appearance-btn" aria-label="外觀設定" title="外觀設定">' +
+    '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.7-1.6 1.6-1.6H16a5 5 0 0 0 5-5c0-4.1-4-7.4-9-7.4z"/>' +
+    '<circle cx="7.5" cy="10.5" r="1"/><circle cx="10.5" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/></svg><span>外觀</span></button></div>' +
     '</div>' +
     '<nav class="main-nav" aria-label="主要功能"></nav>' +
     '</div></header>' +
+    '<div id="marquee" class="marquee" role="region" aria-label="最近 7 天的提醒"' + (marqueeOn() ? '' : ' hidden') + '>' +
+    '<div class="mq-inner"><span class="mq-label">最近 7 天</span><span class="mq-empty">載入中…</span></div></div>' +
     '<main class="main" id="view"></main>' + footerHtml();
+  setupLogo($('.brand'));
   var nav = $('.main-nav');
   NAV_BY_ROLE[p.role].forEach(function (id) {
     var b = h('<button type="button"></button>');
@@ -130,6 +253,7 @@ function renderShell() {
     nav.appendChild(b);
   });
   $('#unit-select').onchange = function (e) { setUnit(e.target.value); go(App.state.page); };
+  $('#appearance-btn').onclick = function () { openAppearance(); };
   renderUnitPicker();
 }
 
@@ -171,6 +295,7 @@ function renderWizard() {
   var chosen = '';
   app.innerHTML =
     '<div class="wizard"><div class="card">' +
+    (App.state.logoUrl ? '<div class="wizard-logo"><img alt="校徽" width="72" height="72"></div>' : '') +
     '<h1>歡迎使用教師工作台</h1><p class="muted">第一次使用，請先完成以下設定。之後都可以在「設定」中修改。</p>' +
     '<div class="grid" style="margin:16px 0">' +
     '<label class="field"><span>顯示名稱 <b class="req" aria-hidden="true">*</b></span><input id="wz-name" type="text" placeholder="例如：王老師" maxlength="30"></label>' +
@@ -180,6 +305,8 @@ function renderWizard() {
     '<p class="error-text" id="wz-err"></p>' +
     '<div class="row"><span class="spacer"></span><button class="btn primary" type="button" id="wz-go">開始使用</button></div>' +
     '</div></div>' + footerHtml();
+  var wl = $('.wizard-logo img');
+  if (wl) { wl.onerror = function () { wl.parentNode.hidden = true; }; wl.src = App.state.logoUrl; }
   ['homeroom', 'subject', 'admin'].forEach(function (r) {
     var b = h('<button type="button" class="role-card" aria-pressed="false"><strong>' + ROLE_INFO[r].label +
       '</strong><span>' + ROLE_INFO[r].desc + '</span></button>');
@@ -224,6 +351,10 @@ async function boot() {
     App.state.credit = b.credit;
     App.state.license = b.license;
     App.state.licenseUrl = b.licenseUrl;
+    App.state.logoUrl = b.logoUrl || '';
+    App.state.appearance = b.appearance || DEFAULT_APPEARANCE;
+    storeSet('appearance', JSON.stringify(App.state.appearance));
+    applyChoice(App.state.appearance);
     App.state.unitId = storeGet('unitId') || '';
     if (!b.profile) renderWizard();
     else { renderShell(); go('home'); }
@@ -232,5 +363,12 @@ async function boot() {
     $('#app .small').textContent = (e && e.message) || '';
   }
 }
+// 先套用這台裝置上次的外觀，避免開啟時閃一下預設配色
+(function () {
+  try {
+    var cached = JSON.parse(storeGet('appearance') || 'null');
+    if (cached && cached.theme) applyChoice(cached);
+  } catch (e) { /* 沒有快取時用預設 */ }
+})();
 window.addEventListener('load', boot);
 </script>

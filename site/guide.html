@@ -8,6 +8,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap">
+  <link rel="icon" type="image/png" sizes="32x32" href="app-icon-32.png">
+  <link rel="apple-touch-icon" href="app-icon-192.png">
   <link rel="stylesheet" href="assets/site.css">
   <style>
     .layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 32px; padding-block: 28px 20px; }
@@ -40,7 +42,7 @@
 </head>
 <body>
   <header class="site-head"><div class="in">
-    <a class="logo" href="./"><i aria-hidden="true">✎</i>教師工作台 <small>v1.1.0</small></a>
+    <a class="logo" href="./"><img src="school-logo-64.png" alt="校徽" width="34" height="34">教師工作台 <small>v1.8.0</small></a>
     <nav class="site-nav" aria-label="網站導覽"><a href="./">首頁</a><a href="demo/?role=homeroom">線上試玩</a><a href="install.html">安裝教學</a><a href="guide.html">使用教學</a></nav>
   </div></header>
 
@@ -77,7 +79,7 @@
         <p>每次打開系統都會先到首頁，分成三區：</p>
         <ul>
           <li><strong>逾期未完成</strong>：已經過了到期日還沒完成的事，紅色標示，日期也會顯示。</li>
-          <li><strong>今日待辦</strong>：今天到期的記事，以及今天要追蹤的事務紀錄。</li>
+          <li><strong>今日待辦</strong>：今天到期的記事，以及今天要追蹤的事務紀錄。個人生活的記事會標上「個人」。</li>
           <li><strong>未來 7 天</strong>：依日期分組，提早準備。</li>
         </ul>
         <p>每一區都依「急件 → 重要 → 追蹤 → 普通」排序，同等級再依時間排。</p>
@@ -86,15 +88,34 @@
           <li>追蹤事項處理完：按 <span class="ui">結案</span>；還要再追蹤：按 <span class="ui">延後</span>，選新的日期。</li>
           <li>點標題可以打開編輯。</li>
         </ol>
-        <a class="try" data-try href="demo/?role=homeroom">在試玩版看首頁</a>
+        <p><strong>今日提醒</strong>：每天第一次打開系統，如果有今天到期或已逾期的事，會跳出「今日提醒」視窗。<strong>今天到期</strong>的事項放在最上面，用紅框加強提醒；逾期的事項會標出原訂日期。可以直接在視窗裡打勾完成。</p>
+        <ul>
+          <li>每天只會自動跳出一次（每台裝置各算一次）；之後想再看，按首頁的 <span class="ui">🔔 今日提醒</span>。</li>
+          <li>不需要的話，到「設定 → 提醒」取消勾選「開啟系統時顯示今日提醒」。</li>
+        </ul>
+        <a class="try" data-try href="demo/?role=homeroom">在試玩版看首頁與今日提醒</a>
+      </article>
+
+      <article class="topic" id="sec-cheer" data-roles="homeroom subject admin" data-page="home">
+        <h2>每日鼓勵卡</h2>
+        <div class="who"></div>
+        <p>每天第一次打開系統，會先跳出一張鼓勵卡：一位可愛的動物夥伴，加上一句正向、溫暖的話，關掉後才是「今日提醒」。</p>
+        <ul>
+          <li>句子共 366 句以上：有論語、孟子、唐詩宋詞、泰戈爾、小王子等出處明確的名人佳句，也有寫給老師的溫馨小語（標示「給老師的話」）。</li>
+          <li>一年中每天都是不同的句子，同一個月、同一年都不會重複；每年開始的順序也不一樣。</li>
+          <li>12 位原創動物夥伴輪流陪你：小喵、柴柴、熊熊、兔兔、胖達、企企、呱呱、狐狐、咕咕、倉倉、啾啾、尤加利。</li>
+          <li>想再看一次，按首頁的 <span class="ui">🌟 今日鼓勵</span>；不需要的話，到「設定 → 提醒」取消勾選。</li>
+        </ul>
+        <a class="try" data-try href="demo/?role=homeroom">在試玩版看今天的鼓勵卡</a>
       </article>
 
       <article class="topic" id="sec-todos" data-roles="homeroom subject admin" data-page="todos">
-        <h2>記事：班務、教學、行政雜事</h2>
+        <h2>記事：工作與個人生活的待辦</h2>
         <div class="who"></div>
-        <p>記事是全部班級共用的待辦清單，適合記「要做的事」：交成績、收回條、填報資料、開會準備。</p>
+        <p>記事是全部班級共用的待辦清單，適合記「要做的事」：交成績、收回條、填報資料，也可以記看牙醫、繳費這類個人的事。</p>
         <ol>
           <li>在首頁或「記事」頁按 <span class="ui">＋ 新增記事</span>。</li>
+          <li>先選<strong>分類</strong>：<strong>工作</strong>或<strong>個人生活</strong>。工作可以再選細項（班務／教學／行政／其他）和關聯班級；個人生活不需要。</li>
           <li>填<strong>標題</strong>和<strong>到期日</strong>（必填），時間、內容可以不填。</li>
           <li>選<strong>優先等級</strong>：</li>
         </ol>
@@ -103,11 +124,27 @@
           <div style="border-left-color:var(--important)"><span class="pri" style="background:var(--important)">重要</span> 影響學生或需要回報</div>
           <div style="border-left-color:var(--normal)"><span class="pri" style="background:var(--normal)">普通</span> 例行事項，預設值</div>
         </div>
-        <ol start="4">
-          <li>可以選<strong>類型</strong>（班務／教學／行政／其他）和<strong>關聯班級</strong>，方便之後篩選。</li>
-          <li>完成後打勾。到「記事 → 已完成紀錄」可以依完成日期、類型、等級查詢；按 <span class="ui">還原</span> 可以放回未完成。</li>
+        <ol start="5">
+          <li>完成後打勾。到「記事 → 已完成紀錄」可以依完成日期、細項、等級查詢，也會標示「準時」或「逾期完成」；按 <span class="ui">還原</span> 可以放回未完成。</li>
+          <li>記錯了：點標題可以修改，按 <span class="ui">刪除</span> 可以刪掉。</li>
+          <li>需要附上檔案（公文、名單、照片）：在記事視窗按 <span class="ui">📎 選擇檔案</span>，可以一次選多個，每個 10 MB 以內。檔案存在你雲端硬碟的「教師工作台附件」資料夾，記事上會顯示 📎 和檔案數，點檔名就能開啟。</li>
         </ol>
+        <div class="tip">移除附件或刪除記事時，檔案會移到雲端硬碟的垃圾桶，30 天內還能救回來。試玩版不能上傳附件。</div>
+        <div class="tip">首頁和記事頁上方的「全部｜工作｜個人生活」可以切換要看的範圍，系統會記住你上次的選擇。上班時看工作，下班後看個人生活。</div>
         <a class="try" data-try href="demo/?role=homeroom&amp;page=todos">在試玩版新增一則記事</a>
+      </article>
+
+      <article class="topic" id="sec-weekly" data-roles="homeroom subject admin" data-page="todos">
+        <h2>每週完成率</h2>
+        <div class="who"></div>
+        <p>看看自己每週把多少事情做完，工作和個人生活分開計算。</p>
+        <ul>
+          <li><strong>怎麼算</strong>：到期日落在該週（週一到週日）的記事中，已完成的比例。</li>
+          <li><strong>準時</strong>：在到期日當天或之前完成；之後才完成的算「逾期完成」，仍計入完成率。</li>
+          <li><strong>在哪裡看</strong>：首頁標題下方有本週完成率；「記事 → 每週完成率」有本週數字、最近 8 週長條圖和明細表。</li>
+        </ul>
+        <div class="tip">完成率一直偏低時，試著把到期日訂得更實際，或把大事拆成幾個小記事。</div>
+        <a class="try" data-try href="demo/?role=homeroom&amp;page=todos">在試玩版看完成率</a>
       </article>
 
       <article class="topic" id="sec-records" data-roles="homeroom subject admin" data-page="records">
@@ -214,6 +251,57 @@
         <div class="callout"><strong>不要直接修改試算表裡的資料表。</strong>請透過系統畫面新增或修改，避免欄位錯位。</div>
       </article>
 
+      <article class="topic" id="sec-appearance" data-roles="homeroom subject admin" data-page="home">
+        <h2>外觀：版型、字型、字體大小</h2>
+        <div class="who"></div>
+        <p>按畫面右上角的 <span class="ui">外觀</span>（或「設定 → 變更外觀」），可以把系統換成自己喜歡的樣子。點選後立即預覽，滿意再按 <span class="ui">儲存</span>；按 <span class="ui">取消</span> 會回到原本的樣子。</p>
+        <ul>
+          <li><strong>版型</strong>：17 種配色，包括晴空、櫻花、薰衣草、森林、暖陽、海洋、奶茶、莫蘭迪、糖果、復古、筆記本、高對比，以及夜空、黑板、墨黑、葡萄等深色版型。預設的「青瓷」會跟著手機或電腦的深淺色模式切換。</li>
+          <li><strong>隨機</strong>：每次打開系統都換一個版型，天天有新鮮感。</li>
+          <li><strong>字型</strong>：思源黑體、思源宋體、霞鶩文楷、芫荽、昭源甜圓體、昭源黑體、昭源宋體、仙人掌明體、粉圓體，或使用裝置的系統字型。</li>
+          <li><strong>字體大小</strong>：小、標準、大、特大、超大五種，整個畫面的文字會一起放大。</li>
+        </ul>
+        <div class="tip">外觀存在你的試算表裡，換電腦或用手機開啟也會是同一個樣子。眼睛容易疲勞時，可以試試「高對比」版型加上「大」字體。</div>
+        <a class="try" data-try href="demo/?role=homeroom">在試玩版換換看（按右上角「外觀」）</a>
+      </article>
+
+      <article class="topic" id="sec-calendar" data-roles="homeroom subject admin" data-page="settings">
+        <h2>Google 日曆與跑馬燈</h2>
+        <div class="who"></div>
+        <p>系統頂部的<strong>跑馬燈</strong>會輪播最近 7 天（含今天）要注意的事：記事（含已逾期）、追蹤中的事務，以及你 Google 日曆裡的行程。顏色代表等級：<span class="pri" style="background:var(--urgent)">急件</span> <span class="pri" style="background:var(--important)">重要</span> <span class="pri" style="background:var(--normal)">普通</span>，每一項也會標示「工作」或「個人」。</p>
+        <ol>
+          <li>到「設定 → Google 日曆」，按 <span class="ui">載入我的日曆</span>，會列出你 Google 帳號裡的所有日曆（個人、家庭、訂閱的學校行事曆、節慶假日…）。</li>
+          <li>勾選要顯示的日曆，並為每個日曆選擇<strong>工作或個人</strong>，以及<strong>預設等級</strong>。</li>
+          <li>按 <span class="ui">儲存日曆設定</span>，跑馬燈就會出現這些行程。</li>
+        </ol>
+        <ul>
+          <li>行程標題寫【急】或【急件】會顯示為急件，寫【重要】會顯示為重要，其他依日曆的預設等級。</li>
+          <li>滑鼠移到跑馬燈上會暫停，也可以按右邊的暫停鍵；點記事可以直接編輯，點日曆行程會開啟 Google 日曆的那一天。</li>
+          <li>系統只會讀取日曆，不會新增或修改任何行程（唯讀權限）。</li>
+          <li>不想看跑馬燈，到「設定 → 提醒」取消勾選即可；系統設定為「減少動態效果」時，跑馬燈會改成可以左右滑動的清單。</li>
+        </ul>
+        <div class="callout"><strong>第一次使用日曆（或出現「讀不到日曆」）時，請照這三步：</strong><p style="margin:6px 0 0">如果之前授權時沒有勾選日曆，Google 不會再自動詢問。請先到 <a href="https://myaccount.google.com/connections" target="_blank" rel="noopener">myaccount.google.com/connections</a> 找到「教師工作台」，移除存取權，再做下面的步驟。</p>
+          <ol style="margin:6px 0 0;padding-left:20px">
+            <li>打開 Apps Script 編輯器，點左側的 <code>appsscript.json</code>，確認裡面有 <code>calendar.readonly</code> 這一行。沒有的話，從 <a href="install.html">安裝教學</a> 重新複製 appsscript.json 貼上並存檔（只換 Code.gs 和 index.html 不夠）。</li>
+            <li>上方函式選單選 <code>testCalendar</code>，按「執行」。授權畫面上<strong>一定要按「全選」</strong>（或勾選「查看你的日曆」）再繼續。下方「執行記錄」出現「✅ 成功讀到…個日曆」就代表成功。</li>
+            <li>「部署 → 管理部署作業 → 編輯 → 版本：新版本 → 部署」，再回到系統重新整理。</li>
+          </ol></div>
+        <a class="try" data-try href="demo/?role=homeroom&amp;page=settings">在試玩版選擇日曆</a>
+      </article>
+
+      <article class="topic" id="sec-desktop" data-roles="homeroom subject admin" data-page="">
+        <h2>做成桌面 App：不用開瀏覽器</h2>
+        <div class="who"></div>
+        <p>把系統「安裝」成桌面圖示，點兩下就會開一個獨立視窗，沒有網址列和分頁，也能釘選到工作列或 Dock。登入狀態和系統更新都沿用瀏覽器，不需要另外安裝軟體。</p>
+        <ol>
+          <li><strong>Chrome</strong>：打開系統網址 → 右上角「⋮」→「投放、儲存及分享」→「建立捷徑…」→ 名稱填「教師工作台」，勾選「在視窗中開啟」→「建立」。在工作列圖示上按右鍵 →「釘選到工作列」。</li>
+          <li><strong>Edge</strong>：打開系統網址 → 右上角「…」→「應用程式」→「將此網站安裝為應用程式」→「安裝」，勾選「釘選到工作列」「建立桌面捷徑」。</li>
+          <li><strong>Mac Safari</strong>（macOS 14 以上）：「檔案」→「加入 Dock」。</li>
+          <li><strong>手機</strong>：iPhone 用 Safari「分享」→「加入主畫面」；Android 用 Chrome「⋮」→「加到主畫面」。</li>
+        </ol>
+        <div class="tip">系統的「設定 → 桌面 App」卡片會顯示你的系統網址，附「複製網址」按鈕和各瀏覽器的步驟。出現白畫面時，請用只登入一個 Google 帳號的瀏覽器使用者重新建立。</div>
+      </article>
+
       <article class="topic" id="sec-update" data-roles="homeroom subject admin" data-page="">
         <h2>更新到新版本</h2>
         <div class="who"></div>
@@ -222,13 +310,14 @@
           <li><span class="ui">部署</span> → <span class="ui">管理部署作業</span> → 鉛筆 <span class="ui">✎ 編輯</span> → 版本選 <span class="ui">新版本</span> → <span class="ui">部署</span>。</li>
           <li>重新整理系統網頁，頁尾的版本號會變成新版本。書籤網址不用改，資料也不會受影響。</li>
         </ol>
-        <div class="tip">如果新版要求重新授權，在 Apps Script 編輯器執行一次 <code>api_bootstrap</code> 即可。</div>
+        <div class="tip">如果新版要求重新授權（例如 v1.8.0 新增讀取 Google 日曆），在 Apps Script 編輯器執行一次 <code>api_bootstrap</code>，依畫面允許新的權限即可。</div>
       </article>
     </main>
   </div>
 
   <footer class="site-foot"><div class="in">
-    <span>教師工作台 v1.1.0</span>
+    <img src="school-logo-64.png" alt="校徽" width="28" height="28">
+    <span>教師工作台 v1.8.0</span>
     <span>原創：萬城多學與AI協作</span>
     <span class="cc">授權：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh-hant" rel="license noopener" target="_blank">CC BY-NC-SA 4.0</a>（姓名標示－非商業性－相同方式分享）</span>
   </div></footer>

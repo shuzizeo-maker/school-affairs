@@ -4,8 +4,8 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-function loadClientLib() {
-  const html = fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'client_lib.html'), 'utf8');
+function loadClientLib(file = 'client_lib.html') {
+  const html = fs.readFileSync(path.join(__dirname, '..', '..', 'src', file), 'utf8');
   const code = html.replace(/<\/?script[^>]*>/g, '');
   const ctx = { TextDecoder, Uint8Array, console, Intl, Date };
   vm.createContext(ctx);
